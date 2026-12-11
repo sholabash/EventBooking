@@ -155,3 +155,13 @@ public sealed record EventDashboardResponse(
 
 public sealed record AttendeeResponse(string FullName, string Email, string TierName, string? SeatLabel,
     string CodeEnd, string Status, DateTime? CheckedInAtUtc);
+
+// ---------------- Discover (real events from outside, via SerpApi / Google Events) ----------------
+
+/// <summary>An event happening in the city that is sold ELSEWHERE - we only link to it.</summary>
+public sealed record ExternalEventResponse(
+    string Title, string? When, string? StartDate, string? Venue, string? Address,
+    string? Link, string? TicketSource, string? Thumbnail);
+
+/// <summary>Enabled = false when no SerpApi key is configured (the website then hides the section).</summary>
+public sealed record DiscoverResponse(bool Enabled, string City, IReadOnlyList<ExternalEventResponse> Events, DateTime? FetchedAtUtc);

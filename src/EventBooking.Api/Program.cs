@@ -5,6 +5,7 @@ using EventBooking.Api.Security;
 using EventBooking.Application;
 using EventBooking.Application.Abstractions;
 using EventBooking.Infrastructure;
+using EventBooking.Infrastructure.Discover;
 using EventBooking.Infrastructure.Payments;
 using EventBooking.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -27,12 +28,13 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 var booking = configuration.GetSection("Booking").Get<BookingSettings>() ?? new BookingSettings();
 var payments = configuration.GetSection("Payments").Get<PaymentSettings>() ?? new PaymentSettings();
+var discover = configuration.GetSection("Discover").Get<DiscoverSettings>() ?? new DiscoverSettings();
 
 // ---------------------------------------------------------------------------
 // 2. Services
 // ---------------------------------------------------------------------------
 builder.Services.AddApplication(booking);
-builder.Services.AddInfrastructure(connectionString, payments); // picks Simulated or Paystack
+builder.Services.AddInfrastructure(connectionString, payments, discover); // picks Simulated or Paystack
 
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
@@ -98,6 +100,7 @@ if (configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
+app.Logger.LogInformation("Discover (SerpApi events): {State}", discover.Enabled ? "on" : "off - set Discover:SerpApiKey to enable");
 
 // ---------------------------------------------------------------------------
 // 4. HTTP pipeline

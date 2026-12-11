@@ -297,3 +297,12 @@ textarea.input { resize: vertical; }
     .two-col { grid-template-columns: 1fr; }
     .buy-card { position: static; }
 }
+
+/* ---------- "Happening around Lagos" (external events) ---------- */
+.discover { margin-top: 44px; }
+.discover h2 { font-size: 24px; margin: 0; }
+.discover .grid { margin-top: 16px; }
+.tag-live { background: #fdecec; color: var(--bad); }
+.ext-cover { height: 140px; padding: 14px; background: linear-gradient(135deg, #2d1b55, #6d4aff) center / cover no-repeat; }
+.date-badge-sm { display: inline-block; font-size: 13px; font-weight: 800; color: var(--accent); }
+.ext-card .event-price { color: var(--accent); }

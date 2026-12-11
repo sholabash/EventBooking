@@ -2,7 +2,7 @@
 @page "/"
 @inject ApiClient Api
 
-<PageTitle>EventBooking · Find your next event</PageTitle>
+<PageTitle>Bash Event · Find your next event</PageTitle>
 
 <section class="hero">
     <h1>Find your next <span class="accent">unforgettable</span> night.</h1>
@@ -63,13 +63,52 @@ else
     }
 }
 
+@* ---------- Real events around Lagos (Google Events via SerpApi). Hidden when no key is set. ---------- *@
+@if (_discover is { Enabled: true, Events.Count: > 0 })
+{
+    <section class="discover">
+        <div class="row-between">
+            <div>
+                <h2>Happening around @_discover.City</h2>
+                <p class="muted small">Live from Google Events · tickets are sold on the organiser's own site</p>
+            </div>
+            <span class="tag tag-live">● Live</span>
+        </div>
+        <div class="grid">
+            @foreach (var x in _discover.Events)
+            {
+                <a class="event-card ext-card" href="@(x.Link ?? "#")" target="_blank" rel="noopener noreferrer">
+                    <div class="ext-cover" style="@(x.Thumbnail is null ? "" : $"background-image:url('{x.Thumbnail}')")">
+                        @if (x.StartDate is not null) { <span class="date-badge date-badge-sm">@x.StartDate</span> }
+                    </div>
+                    <div class="event-body">
+                        <h3>@x.Title</h3>
+                        @if (x.When is not null) { <p class="muted small">📅 @x.When</p> }
+                        @if (x.Venue is not null || x.Address is not null) { <p class="muted small">📍 @(x.Venue ?? x.Address)</p> }
+                        <div class="event-price">@(x.TicketSource is null ? "More info ↗" : $"Tickets on {x.TicketSource} ↗")</div>
+                    </div>
+                </a>
+            }
+        </div>
+    </section>
+}
+
 @code {
+    private DiscoverResponse? _discover;
+
     private PagedResult<EventSummaryResponse>? _result;
     private string _search = "", _city = "";
     private int _page = 1;
     private string? _error;
 
-    protected override Task OnInitializedAsync() => LoadAsync(1);
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync(1);
+
+        // Optional extra: if the outside service fails, the page simply doesn't show the section.
+        try { _discover = await Api.GetDiscoverAsync("Lagos"); }
+        catch (ApiException) { _discover = null; }
+    }
 
     private async Task LoadAsync(int page)
     {

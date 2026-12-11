@@ -35,6 +35,10 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
 
     public Task<SeatMapResponse> GetSeatMapAsync(Guid id) => SendAsync<SeatMapResponse>(HttpMethod.Get, $"api/events/{id}/seats");
 
+    /// <summary>Real events happening in the city, from Google Events (via our API + SerpApi).</summary>
+    public Task<DiscoverResponse> GetDiscoverAsync(string city) =>
+        SendAsync<DiscoverResponse>(HttpMethod.Get, $"api/discover?city={Uri.EscapeDataString(city)}");
+
     // ---------- Orders + payment ----------
     public Task<OrderResponse> CreateOrderAsync(CreateOrderRequest request, string idempotencyKey) =>
         SendAsync<OrderResponse>(HttpMethod.Post, "api/orders", request, idempotencyKey);

@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using EventBooking.Application.Abstractions;
+using EventBooking.Infrastructure.Discover;
 using EventBooking.Infrastructure.Payments;
 using EventBooking.Infrastructure.Persistence;
 using EventBooking.Infrastructure.Persistence.Repositories;
@@ -12,7 +13,8 @@ namespace EventBooking.Infrastructure;
 public static class DependencyInjection
 {
     /// <summary>Plugs the real implementations (PostgreSQL, payment provider, QR) into the Application's interfaces.</summary>
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, PaymentSettings payments)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString,
+        PaymentSettings payments, DiscoverSettings? discover = null)
     {
         payments.Validate();
         services.AddSingleton(payments);
@@ -46,6 +48,23 @@ public static class DependencyInjection
         else
         {
             services.AddScoped<IPaymentGateway, SimulatedPaymentGateway>();
+        }
+
+        // "Happening in Lagos": real events from SerpApi (Google Events) - only if a key is configured.
+        discover ??= new DiscoverSettings();
+        services.AddSingleton(discover);
+        services.AddSingleton<ExternalEventsCache>();
+        if (discover.Enabled)
+        {
+            services.AddHttpClient<IExternalEventsProvider, SerpApiEventsProvider>(client =>
+            {
+                client.BaseAddress = new Uri("https://serpapi.com/");
+                client.Timeout = TimeSpan.FromSeconds(15);
+            });
+        }
+        else
+        {
+            services.AddSingleton<IExternalEventsProvider, DisabledExternalEventsProvider>();
         }
 
         return services;
