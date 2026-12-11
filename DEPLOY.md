@@ -1,4 +1,4 @@
-# Hosting Bash Event for free
+# Hosting Bash Event for frees
 
 Three free services, about 30 minutes the first time. Nothing here costs money.
 
