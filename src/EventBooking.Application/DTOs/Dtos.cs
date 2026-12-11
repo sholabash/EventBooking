@@ -164,4 +164,5 @@ public sealed record ExternalEventResponse(
     string? Link, string? TicketSource, string? Thumbnail);
 
 /// <summary>Enabled = false when no SerpApi key is configured (the website then hides the section).</summary>
-public sealed record DiscoverResponse(bool Enabled, string City, IReadOnlyList<ExternalEventResponse> Events, DateTime? FetchedAtUtc);
+public sealed record DiscoverResponse(bool Enabled, string City, IReadOnlyList<ExternalEventResponse> Events, DateTime? FetchedAtUtc,
+    string? Query = null);

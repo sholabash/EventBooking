@@ -7,9 +7,10 @@
 <section class="hero">
     <h1>Find your next <span class="accent">unforgettable</span> night.</h1>
     <p>Concerts, conferences and shows - book in seconds, no overselling, ever.</p>
-    <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
-        <input class="input" placeholder="Search events or venues…" @bind="_search" />
-        <input class="input search-city" placeholder="City" @bind="_city" />
+    <form class="search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        @* bind:event="oninput" = the value updates on every key press, so Enter/Search always sees what's typed *@
+        <input class="input" placeholder="Search events, artists or venues…" @bind="_search" @bind:event="oninput" />
+        <input class="input search-city" placeholder="City (e.g. Lagos)" @bind="_city" @bind:event="oninput" />
         <button class="btn btn-accent" type="submit">Search</button>
     </form>
 </section>
@@ -28,8 +29,17 @@
 else if (_result.Items.Count == 0)
 {
     <div class="empty">
-        <h2>No upcoming events found</h2>
-        <p class="muted">Try another search - or sign up as an organizer and create the first one.</p>
+        @if (IsFiltered)
+        {
+            <h2>No Bash Event events match “@Describe()”</h2>
+            <p class="muted">@(_discover is { Enabled: true } ? "See what's happening around town below, or try other words." : "Try other words or clear the search.")</p>
+            <button class="btn btn-light" @onclick="ClearAsync">Clear search</button>
+        }
+        else
+        {
+            <h2>No upcoming events yet</h2>
+            <p class="muted">Sign up as an organizer and create the first one.</p>
+        }
     </div>
 }
 else
@@ -64,12 +74,19 @@ else
 }
 
 @* ---------- Real events around Lagos (Google Events via SerpApi). Hidden when no key is set. ---------- *@
-@if (_discover is { Enabled: true, Events.Count: > 0 })
+@if (_discover is { Enabled: true, Events.Count: 0, Query: not null })
+{
+    <section class="discover">
+        <h2>Nothing found for “@_discover.Query” around @_discover.City</h2>
+        <p class="muted small">Google Events had no matches. Try a broader word like “music” or “tech”.</p>
+    </section>
+}
+else if (_discover is { Enabled: true, Events.Count: > 0 })
 {
     <section class="discover">
         <div class="row-between">
             <div>
-                <h2>Happening around @_discover.City</h2>
+                <h2>@(_discover.Query is null ? $"Happening around {_discover.City}" : $"“{_discover.Query}” around {_discover.City}")</h2>
                 <p class="muted small">Live from Google Events · tickets are sold on the organiser's own site</p>
             </div>
             <span class="tag tag-live">● Live</span>
@@ -101,12 +118,34 @@ else
     private int _page = 1;
     private string? _error;
 
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_city);
+
+    private string Describe() => string.Join(" in ", new[] { _search.Trim(), _city.Trim() }.Where(s => s.Length > 0));
+
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync(1);
+        await LoadDiscoverAsync();
+    }
 
+    /// <summary>The Search button: our events AND the live events, with the same words and city.</summary>
+    private async Task SearchAsync()
+    {
+        await LoadAsync(1);
+        await LoadDiscoverAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        _search = _city = "";
+        await SearchAsync();
+    }
+
+    private async Task LoadDiscoverAsync()
+    {
         // Optional extra: if the outside service fails, the page simply doesn't show the section.
-        try { _discover = await Api.GetDiscoverAsync("Lagos"); }
+        var city = string.IsNullOrWhiteSpace(_city) ? "Lagos" : _city.Trim();
+        try { _discover = await Api.GetDiscoverAsync(city, _search); }
         catch (ApiException) { _discover = null; }
     }
 

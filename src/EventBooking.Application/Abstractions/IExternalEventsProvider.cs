@@ -9,5 +9,7 @@ namespace EventBooking.Application.Abstractions;
 /// </summary>
 public interface IExternalEventsProvider
 {
-    Task<DiscoverResponse> GetAsync(string city, CancellationToken ct);
+    /// <param name="city">e.g. "Lagos".</param>
+    /// <param name="query">Optional words, e.g. "concert" -> Google search "concert events in Lagos".</param>
+    Task<DiscoverResponse> GetAsync(string city, string? query, CancellationToken ct);
 }

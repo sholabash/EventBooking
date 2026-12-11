@@ -51,15 +51,19 @@ internal sealed class SerpApiEventsProvider(
     HttpClient http, DiscoverSettings settings, ExternalEventsCache cache, TimeProvider time, ILogger<SerpApiEventsProvider> logger)
     : IExternalEventsProvider
 {
-    public async Task<DiscoverResponse> GetAsync(string city, CancellationToken ct)
+    public async Task<DiscoverResponse> GetAsync(string city, string? query, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
+        query = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
 
-        // Fresh enough? Use it. (Stale results are still kept as a fallback if SerpApi is down.)
-        if (cache.TryGet(city, TimeSpan.FromHours(settings.CacheHours), now, out var cached) && cached is not null)
+        // One cache entry per (city, words): repeating a search costs nothing.
+        var cacheKey = $"{city}|{query}";
+        if (cache.TryGet(cacheKey, TimeSpan.FromHours(settings.CacheHours), now, out var cached) && cached is not null)
             return cached;
 
-        var url = $"search.json?engine=google_events&q={Uri.EscapeDataString($"Events in {city}")}&api_key={Uri.EscapeDataString(settings.SerpApiKey!)}";
+        // What we'd type into Google: "Events in Lagos" or "concert events in Lagos".
+        var googleQuery = query is null ? $"Events in {city}" : $"{query} events in {city}";
+        var url = $"search.json?engine=google_events&q={Uri.EscapeDataString(googleQuery)}&api_key={Uri.EscapeDataString(settings.SerpApiKey!)}";
 
         try
         {
@@ -68,7 +72,7 @@ internal sealed class SerpApiEventsProvider(
             {
                 // Never log the URL: it contains the API key.
                 logger.LogWarning("SerpApi returned {Status} for city {City}", (int)response.StatusCode, city);
-                return cached ?? Empty(city);
+                return cached ?? Empty(city, query);
             }
 
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -76,15 +80,15 @@ internal sealed class SerpApiEventsProvider(
                 ? results.EnumerateArray().Select(Map).Where(e => e.Title.Length > 0).Take(12).ToList()
                 : [];
 
-            var fresh = new DiscoverResponse(true, city, events, now);
-            cache.Set(city, fresh);
+            var fresh = new DiscoverResponse(true, city, events, now, query);
+            cache.Set(cacheKey, fresh);
             return fresh;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             // An outside service being down must never break our home page.
             logger.LogWarning(ex, "SerpApi request failed for city {City}", city);
-            return cached ?? Empty(city);
+            return cached ?? Empty(city, query);
         }
     }
 
@@ -131,12 +135,12 @@ internal sealed class SerpApiEventsProvider(
             ? uri.AbsoluteUri.Replace("'", "%27").Replace("(", "%28").Replace(")", "%29")
             : null;
 
-    private static DiscoverResponse Empty(string city) => new(true, city, [], null);
+    private static DiscoverResponse Empty(string city, string? query) => new(true, city, [], null, query);
 }
 
 /// <summary>Used when no SerpApi key is set: the feature is simply off.</summary>
 internal sealed class DisabledExternalEventsProvider : IExternalEventsProvider
 {
-    public Task<DiscoverResponse> GetAsync(string city, CancellationToken ct) =>
-        Task.FromResult(new DiscoverResponse(false, city, [], null));
+    public Task<DiscoverResponse> GetAsync(string city, string? query, CancellationToken ct) =>
+        Task.FromResult(new DiscoverResponse(false, city, [], null, query));
 }
