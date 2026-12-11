@@ -3,6 +3,17 @@
 A ticketing platform for concerts, conferences and shows - built with **.NET 10, ASP.NET Core, EF Core, PostgreSQL and Blazor**.
 The hard part of ticketing isn't selling a ticket; it's selling the **last** ticket correctly when hundreds of people click at once.
 
+## Live demo
+
+**Website:** https://bash-event.netlify.app (first load can take up to a minute - free hosting wakes up)
+
+| Try it as | Email | Password |
+|---|---|---|
+| Organizer (dashboard, check-in) | `demo.organizer@bashevent.app` | *see below* |
+| Attendee (tickets with QR codes) | `demo.fan@bashevent.app` | *see below* |
+
+Payments run in simulated mode - no real money. Hosting guide: [DEPLOY.md](DEPLOY.md).
+
 ## Features
 
 | | |

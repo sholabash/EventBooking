@@ -99,6 +99,10 @@ if (configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
+// Demo accounts + sample events for the hosted demo (Demo:Enabled = true, Demo:Password set).
+if (configuration.GetValue<bool>("Demo:Enabled"))
+    await EventBooking.Api.Demo.DemoDataSeeder.SeedAsync(app.Services, configuration, app.Logger);
+
 app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
 app.Logger.LogInformation("Discover (SerpApi events): {State}", discover.Enabled ? "on" : "off - set Discover:SerpApiKey to enable");
 

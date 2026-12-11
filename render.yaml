@@ -1,0 +1,27 @@
+# Render "Blueprint": New > Blueprint in the Render dashboard, pick this repo, and Render creates
+# the API service from this file. Values marked "sync: false" are secrets: Render asks you for them.
+services:
+  - type: web
+    name: bash-event-api
+    runtime: docker
+    plan: free
+    region: frankfurt          # close to European recruiters; keep the Neon database in Frankfurt too
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: ConnectionStrings__Default   # Neon connection string (see DEPLOY.md)
+        sync: false
+      - key: Jwt__Key                      # Render generates a long random secret
+        generateValue: true
+      - key: Database__MigrateOnStartup    # creates/updates the tables on start-up
+        value: "true"
+      - key: RateLimiting__AuthPermitLimit # log-ins per minute (shared by all visitors)
+        value: "60"
+      - key: Cors__AllowedOrigins__0       # your website, e.g. https://bash-event.netlify.app
+        sync: false
+      - key: Demo__Enabled                 # creates demo accounts + sample events
+        value: "true"
+      - key: Demo__Password                # password for both demo accounts (shown in your README)
+        sync: false
+      - key: Discover__SerpApiKey          # optional: "Happening around Lagos"
+        sync: false
