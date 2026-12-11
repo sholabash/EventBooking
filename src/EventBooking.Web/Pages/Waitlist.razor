@@ -1,0 +1,85 @@
+@* My places in waitlists. "Offered" = tickets are held for me right now: pay before the time runs out. *@
+@page "/waitlist"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Waitlist · EventBooking</PageTitle>
+
+<div class="page-head">
+    <h1>My waitlist</h1>
+    <p class="muted">When a ticket is refunded or a checkout expires, it's offered to the first person in line.</p>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_entries is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_entries.Count == 0)
+{
+    <div class="empty"><h2>You're not on any waitlist</h2><p class="muted">Sold-out tiers show a "Join waitlist" button.</p></div>
+}
+else
+{
+    <div class="stack">
+        @foreach (var w in _entries)
+        {
+            <div class="@($"card wait-card {(w.Status == "Offered" ? "wait-offered" : "")}")">
+                <div>
+                    <h3>@w.EventTitle</h3>
+                    <p class="muted small">@w.TierName · @w.Quantity ticket(s) · joined @w.JoinedAtUtc.ToLocalTime().ToString("d MMM, HH:mm")</p>
+                </div>
+                <div class="wait-side">
+                    @switch (w.Status)
+                    {
+                        case "Waiting":
+                            <div class="position">#@w.Position <span class="muted small">in line</span></div>
+                            <button class="btn btn-ghost btn-sm" @onclick="() => LeaveAsync(w)">Leave</button>
+                            break;
+                        case "Offered":
+                            <div class="offer">🎉 Tickets held for you</div>
+                            @if (w.OfferExpiresAtUtc is { } until)
+                            {
+                                <div class="muted small">Pay within <Countdown UntilUtc="until" /></div>
+                            }
+                            <a class="btn btn-accent btn-sm" href="@($"orders/{w.OfferOrderId}")">Pay now</a>
+                            <button class="btn btn-ghost btn-sm" @onclick="() => LeaveAsync(w)">Pass</button>
+                            break;
+                        default:
+                            <span class="@($"pill pill-{w.Status.ToLowerInvariant()}")">@w.Status</span>
+                            break;
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<WaitlistEntryResponse>? _entries;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsLoggedIn) { Navigation.NavigateTo("login?returnUrl=waitlist"); return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { _entries = await Api.GetWaitlistAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task LeaveAsync(WaitlistEntryResponse entry)
+    {
+        try
+        {
+            await Api.LeaveWaitlistAsync(entry.Id);
+            await LoadAsync();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

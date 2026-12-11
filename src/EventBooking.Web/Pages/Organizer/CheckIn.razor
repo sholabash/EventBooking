@@ -1,0 +1,136 @@
+@* The door scanner. Works with the phone/laptop camera (QR) or by typing the code.
+   Big green = let them in. Big red = don't (already used, refunded, fake, wrong event). *@
+@page "/organizer/events/{EventId:guid}/check-in"
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Check-in · EventBooking</PageTitle>
+
+<a class="back" href="@($"organizer/events/{EventId}")">← Event dashboard</a>
+
+<div class="checkin">
+    <div class="card">
+        <h1>Check-in</h1>
+        <p class="muted">@(_event?.Title ?? "")</p>
+
+        <div id="qr-reader" class="qr-reader @(_scanning ? "on" : "")"></div>
+        @if (_scanning)
+        {
+            <button class="btn btn-light btn-block" @onclick="StopCameraAsync">Stop camera</button>
+        }
+        else
+        {
+            <button class="btn btn-primary btn-block" @onclick="StartCameraAsync">📷 Scan with camera</button>
+        }
+
+        <div class="or">or type the code</div>
+        <form class="add-row" @onsubmit="() => CheckAsync(_code)" @onsubmit:preventDefault>
+            <input class="input mono" placeholder="EVT-XXXX-XXXX-XXXX-XXXX" @bind="_code" />
+            <button class="btn btn-accent" type="submit" disabled="@_busy">Check</button>
+        </form>
+        <Alert Message="@_error" />
+    </div>
+
+    <div class="@($"verdict {(_last is null ? "" : _last.Admitted ? "verdict-yes" : "verdict-no")}")">
+        @if (_last is null)
+        {
+            <div class="verdict-icon">⌁</div>
+            <h2>Ready to scan</h2>
+            <p>Results appear here.</p>
+        }
+        else
+        {
+            <div class="verdict-icon">@(_last.Admitted ? "✓" : "✕")</div>
+            <h2>@(_last.Admitted ? "ADMIT" : "DO NOT ADMIT")</h2>
+            <p>@_last.Message</p>
+            @if (_last.HolderName is not null)
+            {
+                <p class="verdict-who">@_last.HolderName · @_last.TierName @(_last.SeatLabel is null ? "" : $"· Seat {_last.SeatLabel}")</p>
+            }
+        }
+        <p class="verdict-count">@_admitted admitted on this device</p>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private EventResponse? _event;
+    private CheckInResponse? _last;
+    private string _code = "";
+    private bool _busy, _scanning;
+    private int _admitted;
+    private string? _error;
+    private DotNetObjectReference<CheckIn>? _self;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsOrganizer) { Navigation.NavigateTo("login?returnUrl=organizer"); return; }
+        try { _event = await Api.GetEventAsync(EventId); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task StartCameraAsync()
+    {
+        _error = null;
+        _scanning = true;
+        StateHasChanged();
+        try
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("qrScanner.start", "qr-reader", _self);
+        }
+        catch (JSException ex)
+        {
+            _scanning = false;
+            _error = "Camera not available: " + ex.Message + " You can still type the code.";
+        }
+    }
+
+    private async Task StopCameraAsync()
+    {
+        _scanning = false;
+        await JS.InvokeVoidAsync("qrScanner.stop");
+    }
+
+    /// <summary>Called from JavaScript when the camera reads a QR code.</summary>
+    [JSInvokable]
+    public async Task OnCodeScanned(string code)
+    {
+        _code = code;
+        await CheckAsync(code);
+        StateHasChanged();
+    }
+
+    private async Task CheckAsync(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || _busy) return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            _last = await Api.CheckInAsync(EventId, code.Trim());
+            if (_last.Admitted) _admitted++;
+            _code = "";
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        // Turn the camera off when leaving the page.
+        try { await JS.InvokeVoidAsync("qrScanner.stop"); } catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

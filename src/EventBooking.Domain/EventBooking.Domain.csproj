@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Domain references nothing: pure business rules (events, seats, orders, tickets) -->
+</Project>

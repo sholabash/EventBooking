@@ -1,0 +1,109 @@
+@* Log in and sign up on one page. New users choose: buy tickets (Attendee) or run events (Organizer). *@
+@page "/login"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>@(_signup ? "Sign up" : "Log in") · EventBooking</PageTitle>
+
+<div class="auth">
+    <div class="auth-art">
+        <h2>Every great night out starts with a ticket.</h2>
+        <p>Concerts, conferences and shows - pick your seat, pay in seconds, walk in with a QR code.</p>
+        <div class="ticket-stub">
+            <div>
+                <div class="stub-label">ADMIT ONE</div>
+                <div class="stub-title">Afrobeats Night</div>
+                <div class="stub-meta">Row C · Seat 7</div>
+            </div>
+            <div class="stub-qr"></div>
+        </div>
+    </div>
+
+    <div class="auth-card card">
+        <div class="segmented">
+            <button class="@(!_signup ? "active" : "")" @onclick="() => _signup = false">Log in</button>
+            <button class="@(_signup ? "active" : "")" @onclick="() => _signup = true">Sign up</button>
+        </div>
+
+        <h1>@(_signup ? "Create your account" : "Welcome back")</h1>
+        <Alert Message="@_error" />
+
+        <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+            @if (_signup)
+            {
+                <div class="field">
+                    <label>Full name</label>
+                    <input class="input" @bind="_fullName" autocomplete="name" required />
+                </div>
+            }
+            <div class="field">
+                <label>Email</label>
+                <input class="input" type="email" @bind="_email" autocomplete="email" required />
+            </div>
+            <div class="field">
+                <label>Password</label>
+                <input class="input" type="password" @bind="_password" autocomplete="@(_signup ? "new-password" : "current-password")" minlength="8" required />
+            </div>
+
+            @if (_signup)
+            {
+                <div class="field">
+                    <label>I want to…</label>
+                    <div class="role-picker">
+                        <button type="button" class="role @(_role == "Attendee" ? "active" : "")" @onclick='() => _role = "Attendee"'>
+                            <span class="role-icon">🎟️</span><strong>Buy tickets</strong><span class="muted small">Attendee</span>
+                        </button>
+                        <button type="button" class="role @(_role == "Organizer" ? "active" : "")" @onclick='() => _role = "Organizer"'>
+                            <span class="role-icon">🎤</span><strong>Run events</strong><span class="muted small">Organizer</span>
+                        </button>
+                    </div>
+                </div>
+            }
+
+            <button class="btn btn-primary btn-block" type="submit" disabled="@_busy">
+                @(_busy ? "Please wait…" : _signup ? "Create account" : "Log in")
+            </button>
+        </form>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] public string? Mode { get; set; }
+
+    private bool _signup;
+    private string _fullName = "", _email = "", _password = "", _role = "Attendee";
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnParametersSet() => _signup = Mode == "signup";
+
+    private async Task SubmitAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var session = _signup
+                ? await Api.RegisterAsync(new RegisterRequest { FullName = _fullName, Email = _email, Password = _password, Role = _role })
+                : await Api.LoginAsync(_email, _password);
+
+            await Auth.LoginAsync(session);
+
+            // Only go back to pages on THIS site (never an outside URL someone put in the link).
+            var target = !string.IsNullOrEmpty(ReturnUrl) && !ReturnUrl.Contains("://") && !ReturnUrl.StartsWith("//")
+                ? ReturnUrl
+                : session.Role is "Organizer" or "Admin" ? "organizer" : "";
+            Navigation.NavigateTo(target);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

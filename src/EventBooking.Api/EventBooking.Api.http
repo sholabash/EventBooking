@@ -1,0 +1,96 @@
+### Event Booking API - try it from Visual Studio / VS Code (REST Client) / Rider.
+### Run the requests top to bottom. Tokens and IDs are copied automatically between requests.
+@api = https://localhost:7190
+
+### 1. Organizer account
+# @name organizer
+POST {{api}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "organizer{{$randomInt 1000 9999}}@example.com", "fullName": "Ada Organizer", "password": "CorrectHorse123!", "role": "Organizer" }
+
+### 2. Attendee account
+# @name attendee
+POST {{api}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "fan{{$randomInt 1000 9999}}@example.com", "fullName": "Bola Fan", "password": "CorrectHorse123!", "role": "Attendee" }
+
+### 3. Create a draft event (Tiered = general admission)
+# @name event
+POST {{api}}/api/organizer/events
+Authorization: Bearer {{organizer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "title": "Afrobeats Night", "description": "Live music all night", "venue": "Eko Hotel", "city": "Lagos",
+  "startsAtUtc": "2027-03-20T18:00:00Z", "endsAtUtc": "2027-03-20T23:00:00Z", "seatingMode": "Tiered" }
+
+### 4. Add tiers
+POST {{api}}/api/organizer/events/{{event.response.body.id}}/tiers
+Authorization: Bearer {{organizer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "Regular", "price": 15000, "capacity": 200 }
+
+###
+# @name vip
+POST {{api}}/api/organizer/events/{{event.response.body.id}}/tiers
+Authorization: Bearer {{organizer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "name": "VIP", "price": 50000, "capacity": 20 }
+
+### 5. Publish (now it's on sale)
+POST {{api}}/api/organizer/events/{{event.response.body.id}}/publish
+Authorization: Bearer {{organizer.response.body.accessToken}}
+
+### 6. Public listing (no token needed)
+GET {{api}}/api/events?city=Lagos
+
+### 7. Attendee holds 2 VIP tickets for 10 minutes
+# @name order
+POST {{api}}/api/orders
+Authorization: Bearer {{attendee.response.body.accessToken}}
+Content-Type: application/json
+Idempotency-Key: {{$guid}}
+
+{ "eventId": "{{event.response.body.id}}", "items": [ { "tierId": "{{vip.response.body.tiers[1].id}}", "quantity": 2 } ] }
+
+### 8. Start payment -> returns the checkout URL
+POST {{api}}/api/orders/{{order.response.body.id}}/pay
+Authorization: Bearer {{attendee.response.body.accessToken}}
+Content-Type: application/json
+
+{ "callbackUrl": "https://localhost:7290/payment/callback" }
+
+### 9. (Simulated provider) press "Pay" on the fake checkout page
+# @name current
+GET {{api}}/api/orders/{{order.response.body.id}}
+Authorization: Bearer {{attendee.response.body.accessToken}}
+
+###
+POST {{api}}/api/payments/simulated/{{current.response.body.paymentReference}}?succeed=true
+Authorization: Bearer {{attendee.response.body.accessToken}}
+
+### 10. Verify -> order Paid, tickets issued
+POST {{api}}/api/payments/verify
+Authorization: Bearer {{attendee.response.body.accessToken}}
+Content-Type: application/json
+
+{ "reference": "{{current.response.body.paymentReference}}" }
+
+### 11. My tickets (open /api/tickets/{id}/qr in a browser tab with the token to see the QR)
+# @name tickets
+GET {{api}}/api/tickets
+Authorization: Bearer {{attendee.response.body.accessToken}}
+
+### 12. Organizer scans the first ticket at the door (run it twice: the 2nd says "Already used")
+POST {{api}}/api/organizer/events/{{event.response.body.id}}/check-in
+Authorization: Bearer {{organizer.response.body.accessToken}}
+Content-Type: application/json
+
+{ "code": "{{tickets.response.body.$[0].code}}" }
+
+### 13. Organizer dashboard
+GET {{api}}/api/organizer/events/{{event.response.body.id}}/dashboard
+Authorization: Bearer {{organizer.response.body.accessToken}}

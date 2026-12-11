@@ -1,0 +1,30 @@
+@* "09:41 left to pay" - ticks every second until the hold ends, then tells the parent. *@
+@implements IDisposable
+
+<span class="countdown @(Remaining.TotalMinutes < 2 ? "countdown-urgent" : "")">
+    @(Remaining > TimeSpan.Zero ? $"{(int)Remaining.TotalMinutes:00}:{Remaining.Seconds:00}" : "00:00")
+</span>
+
+@code {
+    [Parameter, EditorRequired] public DateTime UntilUtc { get; set; }
+    [Parameter] public EventCallback Expired { get; set; }
+
+    private Timer? _timer;
+    private bool _expiredRaised;
+    private TimeSpan Remaining => UntilUtc - DateTime.UtcNow;
+
+    protected override void OnInitialized() =>
+        _timer = new Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+
+    private async Task TickAsync()
+    {
+        StateHasChanged();
+        if (Remaining <= TimeSpan.Zero && !_expiredRaised)
+        {
+            _expiredRaised = true;
+            await Expired.InvokeAsync();
+        }
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

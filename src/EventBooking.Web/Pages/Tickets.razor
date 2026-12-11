@@ -1,0 +1,89 @@
+@* My tickets: one stub per admission, with its QR code for the door. *@
+@page "/tickets"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>My tickets · EventBooking</PageTitle>
+
+<div class="page-head">
+    <h1>My tickets</h1>
+    <p class="muted">Show the QR code at the entrance. Each code works once.</p>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_tickets is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_tickets.Count == 0)
+{
+    <div class="empty">
+        <h2>No tickets yet</h2>
+        <a class="btn btn-accent" href="">Find an event</a>
+    </div>
+}
+else
+{
+    <div class="ticket-list">
+        @foreach (var t in _tickets)
+        {
+            <div class="@($"ticket ticket-{t.Status.ToLowerInvariant()}")">
+                <div class="ticket-main">
+                    <div class="stub-label">@t.TierName.ToUpperInvariant() @(t.SeatLabel is null ? "" : $"· SEAT {t.SeatLabel}")</div>
+                    <h3>@t.EventTitle</h3>
+                    <p class="muted small">📅 @Format.When(t.StartsAtUtc)</p>
+                    <p class="muted small">📍 @t.Venue</p>
+                    <code class="ticket-code">@t.Code</code>
+                    @if (t.Status != "Valid")
+                    {
+                        <span class="@($"pill pill-{t.Status.ToLowerInvariant()}")">
+                            @(t.Status == "CheckedIn" ? $"Used {(t.CheckedInAtUtc is { } at ? at.ToLocalTime().ToString("HH:mm") : "")}" : "Refunded / cancelled")
+                        </span>
+                    }
+                </div>
+                <div class="ticket-qr">
+                    @if (t.Status == "Void")
+                    {
+                        <div class="qr-void">VOID</div>
+                    }
+                    else if (_qr.TryGetValue(t.Id, out var src))
+                    {
+                        <img src="@src" alt="QR code for @t.Code" />
+                    }
+                    else
+                    {
+                        <div class="qr-loading"></div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<TicketResponse>? _tickets;
+    private readonly Dictionary<Guid, string> _qr = new();
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsLoggedIn) { Navigation.NavigateTo("login?returnUrl=tickets"); return; }
+        try
+        {
+            _tickets = await Api.GetTicketsAsync();
+            StateHasChanged(); // show the list first, then fill in the QR images one by one
+
+            foreach (var t in _tickets.Where(t => t.Status != "Void"))
+            {
+                _qr[t.Id] = await Api.GetTicketQrDataUrlAsync(t.Id);
+                StateHasChanged();
+            }
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

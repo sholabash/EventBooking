@@ -1,0 +1,65 @@
+@* The frame around every page: top bar, menus that depend on who is logged in, footer. *@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<div class="shell">
+    <header class="topbar">
+        <a class="brand" href="">
+            <span class="brand-mark">EB</span>
+            <span class="brand-name">EventBooking</span>
+        </a>
+
+        <nav class="topnav">
+            <NavLink class="topnav-link" href="" Match="NavLinkMatch.All">Events</NavLink>
+            @if (Auth.IsLoggedIn)
+            {
+                <NavLink class="topnav-link" href="tickets">My tickets</NavLink>
+                <NavLink class="topnav-link" href="orders">Orders</NavLink>
+                <NavLink class="topnav-link" href="waitlist">Waitlist</NavLink>
+                @if (Auth.IsOrganizer)
+                {
+                    <NavLink class="topnav-link topnav-org" href="organizer">Organizer</NavLink>
+                }
+            }
+        </nav>
+
+        <div class="user">
+            @if (Auth.IsLoggedIn)
+            {
+                <span class="avatar">@Initials</span>
+                <span class="user-name">@Auth.FirstName</span>
+                <button class="btn btn-ghost-light" @onclick="LogoutAsync">Log out</button>
+            }
+            else
+            {
+                <a class="btn btn-ghost-light" href="login">Log in</a>
+                <a class="btn btn-accent" href="login?mode=signup">Sign up</a>
+            }
+        </div>
+    </header>
+
+    <main class="content">
+        @Body
+    </main>
+
+    <footer class="footer">
+        EventBooking · .NET 10 + Blazor demo · payments in <strong>test mode</strong>
+    </footer>
+</div>
+
+@code {
+    private string Initials => string.Concat(Auth.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    protected override void OnInitialized() => Auth.Changed += StateHasChanged;
+
+    private async Task LogoutAsync()
+    {
+        await Auth.LogoutAsync();
+        Navigation.NavigateTo("");
+    }
+
+    public void Dispose() => Auth.Changed -= StateHasChanged;
+}

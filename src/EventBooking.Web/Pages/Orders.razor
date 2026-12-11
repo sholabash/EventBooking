@@ -1,0 +1,56 @@
+@page "/orders"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Orders · EventBooking</PageTitle>
+
+<div class="page-head">
+    <h1>My orders</h1>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_orders is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_orders.Count == 0)
+{
+    <div class="empty"><h2>No orders yet</h2><a class="btn btn-accent" href="">Find an event</a></div>
+}
+else
+{
+    <div class="card">
+        <table class="table">
+            <thead><tr><th>Event</th><th>Date</th><th class="num">Tickets</th><th class="num">Total</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var o in _orders)
+                {
+                    <tr>
+                        <td><strong>@o.EventTitle</strong></td>
+                        <td class="muted small">@Format.When(o.EventStartsAtUtc)</td>
+                        <td class="num">@o.Tickets</td>
+                        <td class="num">@Format.Money(o.Total, o.Currency)</td>
+                        <td><span class="@($"pill pill-{o.Status.ToLowerInvariant()}")">@o.Status</span></td>
+                        <td class="num">
+                            <a class="btn btn-light btn-sm" href="@($"orders/{o.Id}")">@(o.Status == "Pending" ? "Continue" : "Details")</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<OrderSummaryResponse>? _orders;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsLoggedIn) { Navigation.NavigateTo("login?returnUrl=orders"); return; }
+        try { _orders = await Api.GetOrdersAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

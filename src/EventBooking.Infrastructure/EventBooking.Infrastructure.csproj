@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+    <!-- Password hashing (PBKDF2). 10.0.16 fixes GHSA-47j5-f64q-w7xc, same as the wallet. -->
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+    <!-- Typed HttpClient for the Paystack API -->
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <!-- Draws QR codes as PNG images, with no System.Drawing dependency -->
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\EventBooking.Application\EventBooking.Application.csproj" />
+  </ItemGroup>
+</Project>

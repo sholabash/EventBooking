@@ -1,0 +1,21 @@
+namespace EventBooking.Domain.Events;
+
+public enum EventStatus
+{
+    Draft = 1,      // only the organizer can see it; tiers and seats can still change
+    Published = 2,  // on sale
+    Cancelled = 3   // all paid orders are refunded
+}
+
+public enum SeatingMode
+{
+    Tiered = 1,   // general admission: "VIP x 2" - no specific seat
+    Reserved = 2  // seat map: "Row C, seat 7"
+}
+
+public enum SeatStatus
+{
+    Available = 1,
+    Held = 2,   // in someone's checkout (or waitlist offer) - released if they don't pay in time
+    Sold = 3
+}

@@ -1,0 +1,246 @@
+@* One event: details + buying. Tiered events show quantity pickers; Reserved events show the seat map. *@
+@page "/events/{EventId:guid}"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>@(_event?.Title ?? "Event") · EventBooking</PageTitle>
+
+<Alert Message="@_error" />
+<Alert Message="@_info" Success="true" />
+
+@if (_event is null)
+{
+    @if (_error is null) { <p class="muted">Loading…</p> }
+}
+else
+{
+    <section class="event-hero">
+        <div>
+            <span class="tag">@(_event.SeatingMode == "Reserved" ? "Reserved seating" : "General admission")</span>
+            @if (_event.Status != "Published") { <span class="tag tag-sold">@_event.Status</span> }
+            <h1>@_event.Title</h1>
+            <p class="event-meta">📅 @Format.When(_event.StartsAtUtc)</p>
+            <p class="event-meta">📍 @_event.Venue, @_event.City</p>
+        </div>
+    </section>
+
+    <div class="event-layout">
+        <div class="card">
+            <h2>About this event</h2>
+            <p class="description">@(string.IsNullOrWhiteSpace(_event.Description) ? "No description yet." : _event.Description)</p>
+        </div>
+
+        <div class="card buy-card">
+            <h2>Tickets</h2>
+
+            @if (!_event.OnSale)
+            {
+                <p class="muted">Tickets are not on sale.</p>
+            }
+            else if (_event.SeatingMode == "Tiered")
+            {
+                @* -------- General admission: choose how many of each tier -------- *@
+                @foreach (var tier in _event.Tiers)
+                {
+                    <div class="tier-row">
+                        <div>
+                            <strong>@tier.Name</strong>
+                            <div class="muted small">@Format.Price(tier.Price, _event.Currency)
+                                @if (!tier.SoldOut && tier.Available <= 10) { <span class="low">· only @tier.Available left</span> }
+                            </div>
+                        </div>
+                        @if (tier.SoldOut)
+                        {
+                            <button class="btn btn-light" disabled="@_busy" @onclick="() => JoinWaitlistAsync(tier)">Join waitlist</button>
+                        }
+                        else
+                        {
+                            <div class="stepper">
+                                <button @onclick="() => Change(tier, -1)" disabled="@(Qty(tier) == 0)">−</button>
+                                <span>@Qty(tier)</span>
+                                <button @onclick="() => Change(tier, 1)" disabled="@(Qty(tier) >= Math.Min(10, tier.Available) || TotalTickets >= 10)">+</button>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                @* -------- Reserved: the seat map -------- *@
+                @if (_seats is null)
+                {
+                    <p class="muted">Loading seats…</p>
+                }
+                else
+                {
+                    <div class="stage">STAGE</div>
+                    <div class="seat-map">
+                        @foreach (var row in _seats.Seats.GroupBy(s => s.Row).OrderBy(g => g.Key))
+                        {
+                            <div class="seat-row">
+                                <span class="row-label">@row.Key</span>
+                                @foreach (var seat in row.OrderBy(s => s.Number))
+                                {
+                                    var selected = _selectedSeats.Contains(seat.Id);
+                                    <button class="seat @SeatClass(seat, selected)" title="@($"{seat.Label} · {TierOf(seat).Name} · {Format.Price(TierOf(seat).Price, _event.Currency)}")"
+                                            disabled="@(seat.Status != "Available")" @onclick="() => ToggleSeat(seat)">
+                                        @seat.Number
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <div class="legend">
+                        @for (var i = 0; i < _seats.Tiers.Count; i++)
+                        {
+                            var t = _seats.Tiers[i];
+                            <span><i class="dot tier-@(i % 5)"></i>@t.Name · @Format.Price(t.Price, _event.Currency)</span>
+                        }
+                        <span><i class="dot dot-taken"></i>Taken</span>
+                        <span><i class="dot dot-selected"></i>Yours</span>
+                    </div>
+                    @if (_seats.Tiers.Any(t => t.SoldOut))
+                    {
+                        <div class="waitlist-hint">
+                            @foreach (var t in _seats.Tiers.Where(t => t.SoldOut))
+                            {
+                                <button class="btn btn-light" disabled="@_busy" @onclick="() => JoinWaitlistAsync(t)">Join waitlist · @t.Name</button>
+                            }
+                        </div>
+                    }
+                }
+            }
+
+            @if (_event.OnSale)
+            {
+                <div class="buy-total">
+                    <div>
+                        <div class="muted small">@TotalTickets ticket(s)</div>
+                        <div class="total">@Format.Money(Total, _event.Currency)</div>
+                    </div>
+                    <button class="btn btn-accent" disabled="@(_busy || TotalTickets == 0)" @onclick="CheckoutAsync">
+                        @(_busy ? "Holding…" : "Get tickets")
+                    </button>
+                </div>
+                <p class="fine-print">Your tickets are held for 10 minutes while you pay. Max 10 per order.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private EventResponse? _event;
+    private SeatMapResponse? _seats;
+    private readonly Dictionary<Guid, int> _quantities = new();
+    private readonly HashSet<Guid> _selectedSeats = new();
+    private bool _busy;
+    private string? _error, _info;
+
+    // One key per checkout attempt: a double-click sends the same key, so tickets are held once.
+    private string _idempotencyKey = Guid.NewGuid().ToString();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            _event = await Api.GetEventAsync(EventId);
+            if (_event.SeatingMode == "Reserved")
+                _seats = await Api.GetSeatMapAsync(EventId);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    // ---------- Tiered ----------
+    private int Qty(TierResponse tier) => _quantities.GetValueOrDefault(tier.Id);
+    private void Change(TierResponse tier, int delta) => _quantities[tier.Id] = Math.Max(0, Qty(tier) + delta);
+
+    // ---------- Seats ----------
+    private TierResponse TierOf(SeatResponse seat) => _seats!.Tiers.First(t => t.Id == seat.TierId);
+
+    private string SeatClass(SeatResponse seat, bool selected)
+    {
+        if (selected) return "seat-selected";
+        if (seat.Status != "Available") return "seat-taken";
+        var index = _seats!.Tiers.ToList().FindIndex(t => t.Id == seat.TierId);
+        return $"tier-{index % 5}";
+    }
+
+    private void ToggleSeat(SeatResponse seat)
+    {
+        if (!_selectedSeats.Remove(seat.Id) && _selectedSeats.Count < 10)
+            _selectedSeats.Add(seat.Id);
+    }
+
+    // ---------- Totals ----------
+    private int TotalTickets => _event?.SeatingMode == "Reserved" ? _selectedSeats.Count : _quantities.Values.Sum();
+
+    private decimal Total => _event is null ? 0 : _event.SeatingMode == "Reserved"
+        ? _seats?.Seats.Where(s => _selectedSeats.Contains(s.Id)).Sum(s => TierOf(s).Price) ?? 0
+        : _event.Tiers.Sum(t => t.Price * Qty(t));
+
+    // ---------- Actions ----------
+    private async Task CheckoutAsync()
+    {
+        if (!RequireLogin()) return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var request = new CreateOrderRequest
+            {
+                EventId = EventId,
+                Items = _quantities.Where(q => q.Value > 0).Select(q => new TierQuantityRequest { TierId = q.Key, Quantity = q.Value }).ToList(),
+                SeatIds = _selectedSeats.ToList()
+            };
+            var order = await Api.CreateOrderAsync(request, _idempotencyKey);
+            Navigation.NavigateTo($"orders/{order.Id}");
+        }
+        catch (ApiException ex)
+        {
+            // Someone else got there first: show fresh availability and allow a new attempt.
+            _error = ex.Message;
+            _idempotencyKey = Guid.NewGuid().ToString();
+            _selectedSeats.Clear();
+            await OnParametersSetAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task JoinWaitlistAsync(TierResponse tier)
+    {
+        if (!RequireLogin()) return;
+
+        _busy = true;
+        _error = _info = null;
+        try
+        {
+            var entry = await Api.JoinWaitlistAsync(EventId, tier.Id, 1);
+            _info = $"You're #{entry.Position} on the waitlist for {tier.Name}. If a ticket comes back, it's offered to you first.";
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private bool RequireLogin()
+    {
+        if (Auth.IsLoggedIn) return true;
+        Navigation.NavigateTo($"login?returnUrl={Uri.EscapeDataString($"events/{EventId}")}");
+        return false;
+    }
+}

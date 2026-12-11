@@ -1,0 +1,67 @@
+@page "/organizer"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Organizer · EventBooking</PageTitle>
+
+<div class="page-head row-between">
+    <div>
+        <h1>Your events</h1>
+        <p class="muted">Create an event, add tickets or a seat map, publish - then watch sales live.</p>
+    </div>
+    <a class="btn btn-accent" href="organizer/new">+ New event</a>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_events is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (_events.Count == 0)
+{
+    <div class="empty">
+        <h2>No events yet</h2>
+        <p class="muted">Your first event takes about a minute to set up.</p>
+        <a class="btn btn-accent" href="organizer/new">Create an event</a>
+    </div>
+}
+else
+{
+    <div class="card">
+        <table class="table">
+            <thead><tr><th>Event</th><th>When</th><th>Type</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var e in _events)
+                {
+                    <tr>
+                        <td><strong>@e.Title</strong><div class="muted small">@e.Venue · @e.City</div></td>
+                        <td class="muted small">@Format.When(e.StartsAtUtc)</td>
+                        <td>@(e.SeatingMode == "Reserved" ? "Seat map" : "Tiers")</td>
+                        <td><span class="@($"pill pill-{e.Status.ToLowerInvariant()}")">@e.Status</span></td>
+                        <td class="num nowrap">
+                            @if (e.Status == "Published")
+                            {
+                                <a class="btn btn-light btn-sm" href="@($"organizer/events/{e.Id}/check-in")">Check-in</a>
+                            }
+                            <a class="btn btn-primary btn-sm" href="@($"organizer/events/{e.Id}")">Manage</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<EventSummaryResponse>? _events;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsOrganizer) { Navigation.NavigateTo("login?returnUrl=organizer"); return; }
+        try { _events = await Api.GetMyEventsAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

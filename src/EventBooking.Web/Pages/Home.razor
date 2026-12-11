@@ -1,0 +1,100 @@
+@* The public catalogue: search upcoming events. No login needed. *@
+@page "/"
+@inject ApiClient Api
+
+<PageTitle>EventBooking · Find your next event</PageTitle>
+
+<section class="hero">
+    <h1>Find your next <span class="accent">unforgettable</span> night.</h1>
+    <p>Concerts, conferences and shows - book in seconds, no overselling, ever.</p>
+    <form class="search" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault>
+        <input class="input" placeholder="Search events or venues…" @bind="_search" />
+        <input class="input search-city" placeholder="City" @bind="_city" />
+        <button class="btn btn-accent" type="submit">Search</button>
+    </form>
+</section>
+
+<Alert Message="@_error" />
+
+@if (_result is null)
+{
+    <div class="grid">
+        @for (var i = 0; i < 6; i++)
+        {
+            <div class="event-card skeleton"></div>
+        }
+    </div>
+}
+else if (_result.Items.Count == 0)
+{
+    <div class="empty">
+        <h2>No upcoming events found</h2>
+        <p class="muted">Try another search - or sign up as an organizer and create the first one.</p>
+    </div>
+}
+else
+{
+    <div class="grid">
+        @foreach (var e in _result.Items)
+        {
+            <a class="event-card" href="@($"events/{e.Id}")">
+                <div class="event-cover" style="background:@Cover(e.Id)">
+                    <div class="date-badge"><span>@Format.Month(e.StartsAtUtc)</span><strong>@Format.Day(e.StartsAtUtc)</strong></div>
+                    @if (e.SoldOut) { <span class="tag tag-sold">Sold out</span> }
+                    else if (e.SeatingMode == "Reserved") { <span class="tag">Seat map</span> }
+                </div>
+                <div class="event-body">
+                    <h3>@e.Title</h3>
+                    <p class="muted small">@e.Venue · @e.City</p>
+                    <p class="muted small">@Format.When(e.StartsAtUtc)</p>
+                    <div class="event-price">@(e.FromPrice is { } p ? (p == 0 ? "Free" : $"From {Format.Money(p, e.Currency)}") : "")</div>
+                </div>
+            </a>
+        }
+    </div>
+
+    @if (_result.TotalCount > _result.PageSize)
+    {
+        <div class="pager">
+            <button class="btn btn-light" disabled="@(_page <= 1)" @onclick="() => LoadAsync(_page - 1)">Previous</button>
+            <span class="muted small">Page @_page</span>
+            <button class="btn btn-light" disabled="@(_page * _result.PageSize >= _result.TotalCount)" @onclick="() => LoadAsync(_page + 1)">Next</button>
+        </div>
+    }
+}
+
+@code {
+    private PagedResult<EventSummaryResponse>? _result;
+    private string _search = "", _city = "";
+    private int _page = 1;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int page)
+    {
+        try
+        {
+            _result = await Api.SearchEventsAsync(_search, _city, page);
+            _page = page;
+            _error = null;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _result ??= new PagedResult<EventSummaryResponse>([], 1, 12, 0);
+        }
+    }
+
+    /// <summary>A colourful cover per event, picked from its ID (no image uploads needed).</summary>
+    private static string Cover(Guid id)
+    {
+        string[] gradients =
+        [
+            "linear-gradient(135deg,#ff5f6d,#ffc371)", "linear-gradient(135deg,#7f53ac,#647dee)",
+            "linear-gradient(135deg,#11998e,#38ef7d)", "linear-gradient(135deg,#fc466b,#3f5efb)",
+            "linear-gradient(135deg,#f7971e,#ffd200)", "linear-gradient(135deg,#8e2de2,#4a00e0)"
+        ];
+        return gradients[(id.GetHashCode() & 0x7fffffff) % gradients.Length];
+    }
+}

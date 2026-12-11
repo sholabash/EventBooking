@@ -1,0 +1,99 @@
+@* Step 1 of setting up an event: the basics. Tiers and seats are added on the Manage page. *@
+@page "/organizer/new"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>New event · EventBooking</PageTitle>
+
+<div class="narrow">
+    <a class="back" href="organizer">← Your events</a>
+    <h1>New event</h1>
+    <Alert Message="@_error" />
+
+    <div class="card">
+        <div class="field">
+            <label>Title</label>
+            <input class="input" @bind="_title" placeholder="Afrobeats Night" maxlength="120" />
+        </div>
+        <div class="field">
+            <label>Description</label>
+            <textarea class="input" rows="4" @bind="_description" placeholder="What should people expect?"></textarea>
+        </div>
+        <div class="two-col">
+            <div class="field">
+                <label>Venue</label>
+                <input class="input" @bind="_venue" placeholder="Eko Hotel, Victoria Island" />
+            </div>
+            <div class="field">
+                <label>City</label>
+                <input class="input" @bind="_city" placeholder="Lagos" />
+            </div>
+        </div>
+        <div class="two-col">
+            <div class="field">
+                <label>Starts</label>
+                <input class="input" type="datetime-local" @bind="_starts" />
+            </div>
+            <div class="field">
+                <label>Ends</label>
+                <input class="input" type="datetime-local" @bind="_ends" />
+            </div>
+        </div>
+
+        <div class="field">
+            <label>Seating</label>
+            <div class="role-picker">
+                <button type="button" class="role @(_mode == "Tiered" ? "active" : "")" @onclick='() => _mode = "Tiered"'>
+                    <span class="role-icon">🎟️</span><strong>Ticket tiers</strong><span class="muted small">Regular / VIP, no fixed seats</span>
+                </button>
+                <button type="button" class="role @(_mode == "Reserved" ? "active" : "")" @onclick='() => _mode = "Reserved"'>
+                    <span class="role-icon">💺</span><strong>Seat map</strong><span class="muted small">Buyers pick exact seats</span>
+                </button>
+            </div>
+        </div>
+
+        <button class="btn btn-accent btn-block" disabled="@_busy" @onclick="CreateAsync">
+            @(_busy ? "Creating…" : "Create draft")
+        </button>
+        <p class="fine-print">Nothing is public until you publish.</p>
+    </div>
+</div>
+
+@code {
+    private string _title = "", _description = "", _venue = "", _city = "Lagos", _mode = "Tiered";
+    // datetime-local inputs work in the visitor's local time; we convert to UTC before sending.
+    private DateTime _starts = DateTime.Today.AddDays(30).AddHours(18);
+    private DateTime _ends = DateTime.Today.AddDays(30).AddHours(23);
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        if (!Auth.IsOrganizer) Navigation.NavigateTo("login?returnUrl=organizer/new");
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var created = await Api.CreateEventAsync(new EventDetailsRequest
+            {
+                Title = _title, Description = _description, Venue = _venue, City = _city, SeatingMode = _mode,
+                StartsAtUtc = DateTime.SpecifyKind(_starts, DateTimeKind.Local).ToUniversalTime(),
+                EndsAtUtc = DateTime.SpecifyKind(_ends, DateTimeKind.Local).ToUniversalTime()
+            });
+            Navigation.NavigateTo($"organizer/events/{created.Id}");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

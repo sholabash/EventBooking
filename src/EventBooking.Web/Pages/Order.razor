@@ -1,0 +1,181 @@
+@* One order. Pending: countdown + Pay button. Paid: link to tickets + refund. *@
+@page "/orders/{OrderId:guid}"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Order · EventBooking</PageTitle>
+
+<Alert Message="@_error" />
+<Alert Message="@_info" Success="true" />
+
+@if (_order is null)
+{
+    @if (_error is null) { <p class="muted">Loading…</p> }
+}
+else
+{
+    <div class="checkout">
+        <div class="card">
+            <div class="card-head">
+                <div>
+                    <p class="muted small">Order for</p>
+                    <h1>@_order.EventTitle</h1>
+                </div>
+                <span class="@($"pill pill-{_order.Status.ToLowerInvariant()}")">@_order.Status</span>
+            </div>
+
+            @if (_order.IsWaitlistOffer && _order.Status == "Pending")
+            {
+                <div class="alert alert-success">🎉 Good news - tickets came back and they're held for you from the waitlist.</div>
+            }
+
+            <table class="table">
+                <thead><tr><th>Ticket</th><th>Seat</th><th class="num">Qty</th><th class="num">Price</th></tr></thead>
+                <tbody>
+                    @foreach (var line in _order.Lines)
+                    {
+                        <tr>
+                            <td>@line.TierName</td>
+                            <td>@(line.SeatLabel ?? "—")</td>
+                            <td class="num">@line.Quantity</td>
+                            <td class="num">@Format.Price(line.UnitPrice * line.Quantity, _order.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>@Format.Money(_order.Total, _order.Currency)</strong></td></tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="card pay-card">
+            @switch (_order.Status)
+            {
+                case "Pending":
+                    <p class="muted small">Your tickets are held for</p>
+                    <Countdown UntilUtc="_order.ExpiresAtUtc" Expired="OnExpired" />
+                    @if (_expired)
+                    {
+                        <p class="muted">The hold has ended. The tickets will be released shortly.</p>
+                        <a class="btn btn-light btn-block" href="@($"events/{_order.EventId}")">Choose again</a>
+                    }
+                    else
+                    {
+                        <button class="btn btn-accent btn-block btn-lg" disabled="@_busy" @onclick="PayAsync">
+                            @(_busy ? "Redirecting…" : _order.Total == 0 ? "Get free tickets" : $"Pay {Format.Money(_order.Total, _order.Currency)}")
+                        </button>
+                        <button class="btn btn-ghost btn-block" disabled="@_busy" @onclick="CancelAsync">Cancel and release tickets</button>
+                        <p class="fine-print">🔒 You'll pay on the payment provider's secure page, then come straight back here.</p>
+                    }
+                    break;
+
+                case "Paid":
+                    <div class="success-mark">✓</div>
+                    <h2>You're going!</h2>
+                    <p class="muted">Paid @(_order.PaidAtUtc is { } paid ? Format.When(paid) : "")</p>
+                    <a class="btn btn-accent btn-block" href="tickets">View my tickets</a>
+                    @if (_order.CanRefund)
+                    {
+                        @if (_confirmRefund)
+                        {
+                            <p class="muted small">Refund @Format.Money(_order.Total, _order.Currency)? Your tickets will stop working.</p>
+                            <button class="btn btn-danger btn-block" disabled="@_busy" @onclick="RefundAsync">Yes, refund</button>
+                            <button class="btn btn-ghost btn-block" @onclick="() => _confirmRefund = false">Keep my tickets</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-ghost btn-block" @onclick="() => _confirmRefund = true">Request refund</button>
+                            <p class="fine-print">Refunds are available until 24 hours before the event.</p>
+                        }
+                    }
+                    break;
+
+                default:
+                    <h2>This order is @_order.Status.ToLowerInvariant()</h2>
+                    <a class="btn btn-light btn-block" href="@($"events/{_order.EventId}")">Back to the event</a>
+                    break;
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid OrderId { get; set; }
+
+    private OrderResponse? _order;
+    private bool _busy, _expired, _confirmRefund;
+    private string? _error, _info;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Auth.IsLoggedIn) { Navigation.NavigateTo($"login?returnUrl=orders/{OrderId}"); return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _order = await Api.GetOrderAsync(OrderId);
+            _expired = _order.Status == "Pending" && _order.ExpiresAtUtc <= DateTime.UtcNow;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void OnExpired() => _expired = true;
+
+    private async Task PayAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            // The payment provider sends the buyer back to this page of OUR site afterwards.
+            var callback = Navigation.BaseUri + "payment/callback";
+            var start = await Api.StartPaymentAsync(OrderId, callback);
+
+            if (start.CompletedWithoutPayment)
+                await LoadAsync(); // free tickets - already issued
+            else
+                Navigation.NavigateTo(start.AuthorizationUrl, forceLoad: true); // off to Paystack (or the demo page)
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CancelAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Api.CancelOrderAsync(OrderId);
+            await LoadAsync();
+            _info = "Order cancelled. The tickets are available to others again.";
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task RefundAsync()
+    {
+        _busy = true;
+        try
+        {
+            _order = await Api.RefundOrderAsync(OrderId);
+            _info = "Refund done. The money is on its way back to you.";
+            _confirmRefund = false;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

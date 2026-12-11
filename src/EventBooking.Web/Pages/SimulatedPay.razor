@@ -1,0 +1,64 @@
+@* A FAKE payment provider page, used when Payments:Provider = Simulated. It plays the role of
+   Paystack's checkout: you choose Pay or Decline, then you're sent back to our callback page,
+   which asks the API to VERIFY the payment - exactly like the real flow. *@
+@page "/pay/simulated"
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Demo payment · EventBooking</PageTitle>
+
+<div class="gateway">
+    <div class="gateway-card">
+        <div class="gateway-head">
+            <span class="gateway-logo">◆ DemoPay</span>
+            <span class="tag">TEST MODE</span>
+        </div>
+        <p class="muted small">Paying EventBooking</p>
+        <div class="gateway-amount">@Format.Money(Amount, Currency ?? "NGN")</div>
+        <p class="muted small">Reference: <code>@Reference</code></p>
+
+        <div class="fake-card">
+            <div>4084 0840 8408 4081</div>
+            <div class="muted small">12/30 · 408 · Test card</div>
+        </div>
+
+        <Alert Message="@_error" />
+
+        <button class="btn btn-success btn-block btn-lg" disabled="@_busy" @onclick="() => CompleteAsync(true)">Pay @Format.Money(Amount, Currency ?? "NGN")</button>
+        <button class="btn btn-ghost btn-block" disabled="@_busy" @onclick="() => CompleteAsync(false)">Decline payment</button>
+        <p class="fine-print">This page simulates a payment provider. Switch to real Paystack test mode with one setting.</p>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Reference { get; set; }
+    [SupplyParameterFromQuery] public decimal Amount { get; set; }
+    [SupplyParameterFromQuery] public string? Currency { get; set; }
+    [SupplyParameterFromQuery] public string? Callback { get; set; }
+
+    private bool _busy;
+    private string? _error;
+
+    private async Task CompleteAsync(bool succeed)
+    {
+        if (string.IsNullOrEmpty(Reference)) { _error = "Missing payment reference."; return; }
+
+        _busy = true;
+        try
+        {
+            await Api.CompleteSimulatedPaymentAsync(Reference, succeed);
+
+            // Like Paystack: go back to the shop's callback URL with ?reference=...
+            // Only follow callbacks on this same site, never to another domain.
+            var callback = Callback is not null && Callback.StartsWith(Navigation.BaseUri, StringComparison.OrdinalIgnoreCase)
+                ? Callback
+                : Navigation.BaseUri + "payment/callback";
+            Navigation.NavigateTo($"{callback}?reference={Uri.EscapeDataString(Reference)}");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _busy = false;
+        }
+    }
+}

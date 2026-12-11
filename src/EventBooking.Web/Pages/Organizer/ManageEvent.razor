@@ -1,0 +1,327 @@
+@* Organizer's control room for one event.
+   Draft: add tiers / seats, then publish.  Published: live sales dashboard, attendees, cancel. *@
+@page "/organizer/events/{EventId:guid}"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Manage · EventBooking</PageTitle>
+
+<a class="back" href="organizer">← Your events</a>
+<Alert Message="@_error" />
+<Alert Message="@_info" Success="true" />
+
+@if (_event is null)
+{
+    @if (_error is null) { <p class="muted">Loading…</p> }
+}
+else
+{
+    <div class="page-head row-between">
+        <div>
+            <span class="@($"pill pill-{_event.Status.ToLowerInvariant()}")">@_event.Status</span>
+            <h1>@_event.Title</h1>
+            <p class="muted">@Format.When(_event.StartsAtUtc) · @_event.Venue, @_event.City · @(Reserved ? "Seat map" : "Ticket tiers")</p>
+        </div>
+        <div class="row">
+            <a class="btn btn-light" href="@($"events/{_event.Id}")">View public page</a>
+            @if (_event.Status == "Published")
+            {
+                <a class="btn btn-accent" href="@($"organizer/events/{_event.Id}/check-in")">Open check-in</a>
+            }
+        </div>
+    </div>
+
+    @if (_event.Status == "Draft")
+    {
+        @* ================= DRAFT: build the event ================= *@
+        <div class="steps">
+            <span class="@StepClass(_event.Tiers.Count > 0)">1. Tiers</span>
+            @if (Reserved) { <span class="@StepClass(_event.Tiers.Count > 0 && _event.Tiers.All(t => t.Capacity > 0))">2. Seats</span> }
+            <span class="step">@(Reserved ? "3" : "2"). Publish</span>
+        </div>
+
+        <div class="split">
+            <div class="card">
+                <h2>Ticket tiers</h2>
+                @if (_event.Tiers.Count == 0) { <p class="muted">No tiers yet. Add "Regular" and "VIP" to start.</p> }
+                @foreach (var t in _event.Tiers)
+                {
+                    <div class="tier-row">
+                        <div>
+                            <strong>@t.Name</strong>
+                            <div class="muted small">@Format.Price(t.Price, _event.Currency) · @(t.Capacity == 0 && Reserved ? "no seats yet" : $"{t.Capacity:N0} tickets")</div>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="() => RunAsync(async () => _event = await Api.RemoveTierAsync(EventId, t.Id))">Remove</button>
+                    </div>
+                }
+
+                <div class="add-row">
+                    <input class="input" placeholder="Name (e.g. VIP)" @bind="_tierName" />
+                    <input class="input" type="number" min="0" placeholder="Price ₦" @bind="_tierPrice" />
+                    @if (!Reserved) { <input class="input" type="number" min="1" placeholder="Quantity" @bind="_tierCapacity" /> }
+                    <button class="btn btn-primary" disabled="@_busy" @onclick="AddTierAsync">Add</button>
+                </div>
+                <p class="fine-print">Price 0 makes a free tier (no payment step).</p>
+            </div>
+
+            @if (Reserved)
+            {
+                <div class="card">
+                    <h2>Seat map</h2>
+                    @if (_event.Tiers.Count == 0)
+                    {
+                        <p class="muted">Add a tier first - every seat belongs to a tier (its price).</p>
+                    }
+                    else
+                    {
+                        <div class="add-row">
+                            <select class="input" @bind="_sectionTierId">
+                                @foreach (var t in _event.Tiers) { <option value="@t.Id">@t.Name</option> }
+                            </select>
+                            <input class="input input-xs" maxlength="1" placeholder="From" @bind="_fromRow" />
+                            <input class="input input-xs" maxlength="1" placeholder="To" @bind="_toRow" />
+                            <input class="input input-sm" type="number" min="1" max="60" placeholder="Seats/row" @bind="_seatsPerRow" />
+                            <button class="btn btn-primary" disabled="@_busy" @onclick="AddSeatsAsync">Add seats</button>
+                        </div>
+                        <p class="fine-print">Example: rows A to C with 12 seats per row = 36 seats.</p>
+
+                        @if (_seats is { Seats.Count: > 0 })
+                        {
+                            <div class="stage">STAGE</div>
+                            <div class="seat-map seat-map-small">
+                                @foreach (var row in _seats.Seats.GroupBy(s => s.Row).OrderBy(g => g.Key))
+                                {
+                                    <div class="seat-row">
+                                        <span class="row-label">@row.Key</span>
+                                        @foreach (var s in row.OrderBy(s => s.Number))
+                                        {
+                                            <span class="@($"seat tier-{TierIndex(s.TierId) % 5}")" title="@s.Label"></span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            <p class="muted small">@_seats.Seats.Count seats</p>
+                        }
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="card publish-card">
+            <div>
+                <h2>Ready?</h2>
+                <p class="muted">Publishing puts tickets on sale. Tiers and seats can't change afterwards.</p>
+            </div>
+            <button class="btn btn-accent btn-lg" disabled="@_busy" @onclick="PublishAsync">
+                Publish event
+            </button>
+        </div>
+    }
+    else if (_dashboard is not null)
+    {
+        @* ================= PUBLISHED / CANCELLED: live numbers ================= *@
+        <div class="stat-grid">
+            <div class="stat"><span class="stat-label">Tickets sold</span><span class="stat-value">@_dashboard.TicketsSold</span><span class="stat-sub">of @_dashboard.Capacity</span></div>
+            <div class="stat"><span class="stat-label">Revenue</span><span class="stat-value">@Format.Money(_dashboard.Revenue, _dashboard.Currency)</span><span class="stat-sub">@Format.Money(_dashboard.Refunded, _dashboard.Currency) refunded</span></div>
+            <div class="stat"><span class="stat-label">Checked in</span><span class="stat-value">@_dashboard.CheckedIn</span><span class="stat-sub">@Percent(_dashboard.CheckedIn, _dashboard.TicketsSold)% of sold</span></div>
+            <div class="stat"><span class="stat-label">Waitlist</span><span class="stat-value">@_dashboard.WaitingPeople</span><span class="stat-sub">people waiting</span></div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>Sales by tier</h2>
+                <button class="btn btn-light btn-sm" @onclick="LoadDashboardAsync">↻ Refresh</button>
+            </div>
+            <table class="table">
+                <thead><tr><th>Tier</th><th class="num">Price</th><th>Sold</th><th class="num">In checkout</th><th class="num">Left</th><th class="num">Waiting</th><th class="num">Revenue</th></tr></thead>
+                <tbody>
+                    @foreach (var t in _dashboard.Tiers)
+                    {
+                        <tr>
+                            <td><strong>@t.Name</strong></td>
+                            <td class="num">@Format.Price(t.Price, _dashboard.Currency)</td>
+                            <td class="progress-cell">
+                                <div class="progress"><div class="progress-fill" style="width:@Percent(t.Sold, t.Capacity)%"></div></div>
+                                <span class="small">@t.Sold / @t.Capacity</span>
+                            </td>
+                            <td class="num">@t.Held</td>
+                            <td class="num">@t.Available</td>
+                            <td class="num">@t.Waiting</td>
+                            <td class="num">@Format.Money(t.Revenue, _dashboard.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>Attendees</h2>
+                <input class="input input-search" placeholder="Search name or email…" @bind="_attendeeSearch" @bind:event="oninput" @bind:after="() => LoadAttendeesAsync(1)" />
+            </div>
+            @if (_attendees is null || _attendees.Items.Count == 0)
+            {
+                <p class="muted">No attendees yet.</p>
+            }
+            else
+            {
+                <table class="table">
+                    <thead><tr><th>Name</th><th>Email</th><th>Ticket</th><th>Code</th><th>Status</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in _attendees.Items)
+                        {
+                            <tr>
+                                <td>@a.FullName</td>
+                                <td class="muted">@a.Email</td>
+                                <td>@a.TierName @(a.SeatLabel is null ? "" : $"· {a.SeatLabel}")</td>
+                                <td><code>…@a.CodeEnd</code></td>
+                                <td>
+                                    @if (a.Status == "CheckedIn") { <span class="pill pill-paid">In · @(a.CheckedInAtUtc?.ToLocalTime().ToString("HH:mm"))</span> }
+                                    else { <span class="pill pill-pending">Not yet</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="pager">
+                    <button class="btn btn-light btn-sm" disabled="@(_attendeePage <= 1)" @onclick="() => LoadAttendeesAsync(_attendeePage - 1)">Previous</button>
+                    <span class="muted small">@_attendees.TotalCount attendee ticket(s)</span>
+                    <button class="btn btn-light btn-sm" disabled="@(_attendeePage * _attendees.PageSize >= _attendees.TotalCount)" @onclick="() => LoadAttendeesAsync(_attendeePage + 1)">Next</button>
+                </div>
+            }
+        </div>
+
+        @if (_event.Status == "Published")
+        {
+            <div class="card danger-zone">
+                <div>
+                    <h2>Cancel event</h2>
+                    <p class="muted">Refunds every paid order, voids all tickets and closes the waitlist. This can't be undone.</p>
+                </div>
+                @if (_confirmCancel)
+                {
+                    <div class="row">
+                        <button class="btn btn-danger" disabled="@_busy" @onclick="CancelEventAsync">Yes, cancel and refund everyone</button>
+                        <button class="btn btn-ghost" @onclick="() => _confirmCancel = false">Keep it</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="btn btn-ghost-danger" @onclick="() => _confirmCancel = true">Cancel event…</button>
+                }
+            </div>
+        }
+    }
+}
+
+@code {
+    [Parameter] public Guid EventId { get; set; }
+
+    private EventResponse? _event;
+    private SeatMapResponse? _seats;
+    private EventDashboardResponse? _dashboard;
+    private PagedResult<AttendeeResponse>? _attendees;
+    private int _attendeePage = 1;
+    private string _attendeeSearch = "";
+    private bool _busy, _confirmCancel;
+    private string? _error, _info;
+
+    // Draft forms
+    private string _tierName = "";
+    private decimal _tierPrice;
+    private int _tierCapacity = 100;
+    private Guid _sectionTierId;
+    private string _fromRow = "A", _toRow = "C";
+    private int _seatsPerRow = 12;
+
+    private bool Reserved => _event?.SeatingMode == "Reserved";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Auth.IsOrganizer) { Navigation.NavigateTo("login?returnUrl=organizer"); return; }
+        await RunAsync(async () =>
+        {
+            _event = await Api.GetEventAsync(EventId);
+            if (Reserved) _seats = await Api.GetSeatMapAsync(EventId);
+            _sectionTierId = _event.Tiers.FirstOrDefault()?.Id ?? Guid.Empty;
+            if (_event.Status != "Draft") await LoadDashboardAsync();
+        });
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        try
+        {
+            _dashboard = await Api.GetDashboardAsync(EventId);
+            await LoadAttendeesAsync(_attendeePage);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task LoadAttendeesAsync(int page)
+    {
+        try
+        {
+            _attendees = await Api.GetAttendeesAsync(EventId, _attendeeSearch, page);
+            _attendeePage = page;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private Task AddTierAsync() => RunAsync(async () =>
+    {
+        _event = await Api.AddTierAsync(EventId, new AddTierRequest { Name = _tierName, Price = _tierPrice, Capacity = Reserved ? 0 : _tierCapacity });
+        if (_sectionTierId == Guid.Empty) _sectionTierId = _event.Tiers[0].Id;
+        _tierName = "";
+        _tierPrice = 0;
+    });
+
+    private Task AddSeatsAsync() => RunAsync(async () =>
+    {
+        _seats = await Api.AddSeatSectionAsync(EventId, new AddSeatSectionRequest
+        {
+            TierId = _sectionTierId, FromRow = _fromRow.Trim().ToUpperInvariant(), ToRow = _toRow.Trim().ToUpperInvariant(), SeatsPerRow = _seatsPerRow
+        });
+        _event = await Api.GetEventAsync(EventId); // tier capacities changed
+    }, "Seats added.");
+
+    private Task PublishAsync() => RunAsync(async () =>
+    {
+        _event = await Api.PublishEventAsync(EventId);
+        await LoadDashboardAsync();
+    }, "Published! Your event is live.");
+
+    private Task CancelEventAsync() => RunAsync(async () =>
+    {
+        _info = await Api.CancelEventAsync(EventId);
+        _event = await Api.GetEventAsync(EventId);
+        _confirmCancel = false;
+        await LoadDashboardAsync();
+    });
+
+    /// <summary>Runs an action with the buttons disabled, and shows its error or success message.</summary>
+    private async Task RunAsync(Func<Task> action, string? success = null)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+            if (success is not null) _info = success;
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            _info = null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private int TierIndex(Guid tierId) => _event!.Tiers.ToList().FindIndex(t => t.Id == tierId);
+    private static string StepClass(bool done) => done ? "step step-done" : "step";
+    private static int Percent(int part, int whole) => whole == 0 ? 0 : (int)Math.Round(part * 100.0 / whole);
+}

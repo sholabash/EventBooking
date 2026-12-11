@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EventBooking.Domain/EventBooking.Domain.csproj" />
+    <Project Path="src/EventBooking.Application/EventBooking.Application.csproj" />
+    <Project Path="src/EventBooking.Infrastructure/EventBooking.Infrastructure.csproj" />
+    <Project Path="src/EventBooking.Api/EventBooking.Api.csproj" />
+    <Project Path="src/EventBooking.Web/EventBooking.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EventBooking.UnitTests/EventBooking.UnitTests.csproj" />
+    <Project Path="tests/EventBooking.IntegrationTests/EventBooking.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

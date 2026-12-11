@@ -1,0 +1,117 @@
+using System.Text;
+using EventBooking.Api.Background;
+using EventBooking.Api.ErrorHandling;
+using EventBooking.Api.Security;
+using EventBooking.Application;
+using EventBooking.Application.Abstractions;
+using EventBooking.Infrastructure;
+using EventBooking.Infrastructure.Payments;
+using EventBooking.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+
+var builder = WebApplication.CreateBuilder(args);
+var configuration = builder.Configuration;
+
+// ---------------------------------------------------------------------------
+// 1. Configuration (checked at startup, so mistakes fail fast)
+// ---------------------------------------------------------------------------
+var jwt = configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+jwt.Validate();
+
+var connectionString = configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("Connection string 'Default' is missing.");
+
+var booking = configuration.GetSection("Booking").Get<BookingSettings>() ?? new BookingSettings();
+var payments = configuration.GetSection("Payments").Get<PaymentSettings>() ?? new PaymentSettings();
+
+// ---------------------------------------------------------------------------
+// 2. Services
+// ---------------------------------------------------------------------------
+builder.Services.AddApplication(booking);
+builder.Services.AddInfrastructure(connectionString, payments); // picks Simulated or Paystack
+
+builder.Services.AddSingleton(jwt);
+builder.Services.AddSingleton<ITokenService, JwtTokenService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false; // keep "sub" and "role" as they are
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            RoleClaimType = AuthPolicies.RoleClaim
+        };
+    });
+
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthPolicies.Organizer, p => p.RequireAuthenticatedUser()
+        .RequireClaim(AuthPolicies.RoleClaim, "Organizer", "Admin"));
+
+var authPermitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter(RateLimitPolicies.Auth, w =>
+    {
+        w.PermitLimit = authPermitLimit;
+        w.Window = TimeSpan.FromMinutes(1);
+        w.QueueLimit = 0;
+    });
+});
+
+var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddPolicy(CorsPolicies.WebApp, p => p
+    .WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+
+if (configuration.GetValue("Workers:HoldExpiryEnabled", true))
+    builder.Services.AddHostedService<HoldExpiryWorker>();
+
+var app = builder.Build();
+
+// ---------------------------------------------------------------------------
+// 3. Database schema (Development and tests)
+// ---------------------------------------------------------------------------
+if (configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
+app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
+
+// ---------------------------------------------------------------------------
+// 4. HTTP pipeline
+// ---------------------------------------------------------------------------
+app.UseExceptionHandler();
+if (app.Environment.IsDevelopment())
+    app.MapOpenApi();
+app.UseHttpsRedirection();
+app.UseCors(CorsPolicies.WebApp);
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllers();
+
+app.Run();
+
+public partial class Program { }

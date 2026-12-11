@@ -1,0 +1,58 @@
+@* Where the payment provider sends the buyer back. We IGNORE any "success" in the URL and
+   ask the API, which asks the provider. Paystack adds ?trxref=...&reference=... *@
+@page "/payment/callback"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Confirming payment · EventBooking</PageTitle>
+
+<div class="center-card card">
+    @if (_result is null && _error is null)
+    {
+        <div class="spinner"></div>
+        <h1>Confirming your payment…</h1>
+        <p class="muted">Checking with the payment provider. This takes a second.</p>
+    }
+    else if (_result is { Paid: true })
+    {
+        <div class="success-mark">✓</div>
+        <h1>Payment confirmed</h1>
+        <p class="muted">@_result.Message</p>
+        <a class="btn btn-accent" href="tickets">View my tickets</a>
+    }
+    else
+    {
+        <div class="fail-mark">!</div>
+        <h1>Payment not completed</h1>
+        <p class="muted">@(_result?.Message ?? _error)</p>
+        @if (_result is not null)
+        {
+            <a class="btn btn-light" href="@($"orders/{_result.OrderId}")">Back to your order</a>
+        }
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Reference { get; set; }
+    [SupplyParameterFromQuery(Name = "trxref")] public string? TrxRef { get; set; }
+
+    private PaymentResultResponse? _result;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var reference = Reference ?? TrxRef;
+        if (string.IsNullOrEmpty(reference)) { _error = "No payment reference in the link."; return; }
+        if (!Auth.IsLoggedIn) { Navigation.NavigateTo($"login?returnUrl={Uri.EscapeDataString("payment/callback?reference=" + reference)}"); return; }
+
+        try
+        {
+            _result = await Api.VerifyPaymentAsync(reference);
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}
