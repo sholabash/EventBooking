@@ -120,7 +120,7 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
         catch (JSException) { }
     }
 
-    private static readonly TimeSpan WakeUpTimeout = TimeSpan.FromSeconds(150);
+    private static readonly TimeSpan WakeUpTimeout = TimeSpan.FromSeconds(120);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(4);
 
     private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body = null, string? idempotencyKey = null)
