@@ -103,6 +103,9 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
         SendAsync<CheckInResponse>(HttpMethod.Post, $"{Org}/{id}/check-in", new CheckInRequest { Code = code });
 
     // ---------- Plumbing ----------
+    private static readonly TimeSpan WakeUpTimeout = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(4);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body = null, string? idempotencyKey = null)
     {
         using var response = await SendCoreAsync(method, url, body, idempotencyKey);
@@ -116,22 +119,32 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
 
     private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string url, object? body = null, string? idempotencyKey = null)
     {
-        using var request = new HttpRequestMessage(method, url);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType());
-        if (auth.AccessToken is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
-
-        HttpResponseMessage response;
-        try
+        // The free hosting puts the API to sleep after 15 idle minutes. While it wakes up (about a
+        // minute) requests fail at the network level, so we keep retrying for a while instead of
+        // showing an error. Safe to repeat: nothing reached the API, and orders carry an
+        // Idempotency-Key anyway.
+        HttpResponseMessage? response = null;
+        var giveUpAt = DateTime.UtcNow + WakeUpTimeout;
+        while (response is null)
         {
-            response = await http.SendAsync(request);
-        }
-        catch (HttpRequestException)
-        {
-            throw new ApiException(0, $"Cannot reach the API at {http.BaseAddress}. Is it running?");
+            using var request = new HttpRequestMessage(method, url);
+            if (body is not null) request.Content = JsonContent.Create(body, body.GetType());
+            if (auth.AccessToken is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
+
+            try
+            {
+                response = await http.SendAsync(request);
+            }
+            catch (HttpRequestException)
+            {
+                if (DateTime.UtcNow >= giveUpAt)
+                    throw new ApiException(0, "The server is still waking up (free hosting sleeps when idle). Please refresh in a minute.");
+                await Task.Delay(RetryDelay);
+            }
         }
 
-        if (response.IsSuccessStatusCode)
+        if (response!.IsSuccessStatusCode)
             return response;
 
         using (response)
