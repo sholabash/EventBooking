@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EventBooking.Application.DTOs;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace EventBooking.Web.Services;
 
@@ -17,7 +18,7 @@ public sealed class ApiException(int statusCode, string message) : Exception(mes
 /// One method per API endpoint. The token, Idempotency-Key and error messages are handled
 /// in ONE place (SendCoreAsync), so pages stay short.
 /// </summary>
-public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager navigation)
+public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager navigation, IJSRuntime js)
 {
     // ---------- Auth ----------
     public Task<AuthResponse> RegisterAsync(RegisterRequest request) =>
@@ -103,6 +104,25 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
         SendAsync<CheckInResponse>(HttpMethod.Post, $"{Org}/{id}/check-in", new CheckInRequest { Code = code });
 
     // ---------- Plumbing ----------
+    private static DateTime _lastWakeUtc = DateTime.MinValue;
+
+    /// <summary>
+    /// The host's "sleeping" page only starts the container from a script that runs in a real
+    /// browser page, so background requests alone never wake it. Load that page once in a
+    /// hidden iframe (see wakeApi in index.html), then keep retrying.
+    /// </summary>
+    private async Task WakeApiAsync()
+    {
+        // At most once every 3 minutes: the API can fall asleep again later in the same visit.
+        if (http.BaseAddress is null || DateTime.UtcNow - _lastWakeUtc < TimeSpan.FromMinutes(3)) return;
+        _lastWakeUtc = DateTime.UtcNow;
+        try { await js.InvokeVoidAsync("wakeApi", new Uri(http.BaseAddress, "api/health").ToString()); }
+        catch (JSException) { }
+    }
+
+    private static readonly TimeSpan WakeUpTimeout = TimeSpan.FromSeconds(150);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(4);
+
     private async Task<T> SendAsync<T>(HttpMethod method, string url, object? body = null, string? idempotencyKey = null)
     {
         using var response = await SendCoreAsync(method, url, body, idempotencyKey);
@@ -116,22 +136,33 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
 
     private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string url, object? body = null, string? idempotencyKey = null)
     {
-        using var request = new HttpRequestMessage(method, url);
-        if (body is not null) request.Content = JsonContent.Create(body, body.GetType());
-        if (auth.AccessToken is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
-
-        HttpResponseMessage response;
-        try
+        // The free hosting puts the API to sleep after 15 idle minutes. While it wakes up (about a
+        // minute) requests fail at the network level, so we keep retrying for a while instead of
+        // showing an error. Safe to repeat: nothing reached the API, and orders carry an
+        // Idempotency-Key anyway.
+        HttpResponseMessage? response = null;
+        var giveUpAt = DateTime.UtcNow + WakeUpTimeout;
+        while (response is null)
         {
-            response = await http.SendAsync(request);
-        }
-        catch (HttpRequestException)
-        {
-            throw new ApiException(0, $"Cannot reach the API at {http.BaseAddress}. Is it running?");
+            using var request = new HttpRequestMessage(method, url);
+            if (body is not null) request.Content = JsonContent.Create(body, body.GetType());
+            if (auth.AccessToken is { } token) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (idempotencyKey is not null) request.Headers.Add("Idempotency-Key", idempotencyKey);
+
+            try
+            {
+                response = await http.SendAsync(request);
+            }
+            catch (HttpRequestException)
+            {
+                await WakeApiAsync();
+                if (DateTime.UtcNow >= giveUpAt)
+                    throw new ApiException(0, "The server is still waking up (free hosting sleeps when idle). Please refresh in a minute.");
+                await Task.Delay(RetryDelay);
+            }
         }
 
-        if (response.IsSuccessStatusCode)
+        if (response!.IsSuccessStatusCode)
             return response;
 
         using (response)

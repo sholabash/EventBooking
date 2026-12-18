@@ -27,6 +27,7 @@ public interface IEventRepository
     Task<IReadOnlyList<Seat>> GetSeatsOfOrderAsync(Guid orderId, CancellationToken ct);
     Task<PagedResult<EventSummaryResponse>> SearchPublishedAsync(string? search, string? city, DateTime nowUtc, int page, int pageSize, CancellationToken ct);
     Task<IReadOnlyList<EventSummaryResponse>> GetByOrganizerAsync(Guid organizerId, CancellationToken ct);
+    Task<IReadOnlyList<EventSummaryResponse>> GetAllAsync(CancellationToken ct);
 }
 
 /// <summary>

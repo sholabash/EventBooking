@@ -103,6 +103,9 @@ if (configuration.GetValue<bool>("Database:MigrateOnStartup"))
 if (configuration.GetValue<bool>("Demo:Enabled"))
     await EventBooking.Api.Demo.DemoDataSeeder.SeedAsync(app.Services, configuration, app.Logger);
 
+// Promote the accounts listed in "Admin:Emails" (user-secrets locally, Admin__Emails__0 when hosted).
+await EventBooking.Api.Admin.AdminBootstrapper.PromoteAsync(app.Services, configuration, app.Logger);
+
 app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
 app.Logger.LogInformation("Discover (SerpApi events): {State}", discover.Enabled ? "on" : "off - set Discover:SerpApiKey to enable");
 

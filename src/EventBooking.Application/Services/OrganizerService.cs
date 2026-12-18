@@ -159,7 +159,9 @@ public sealed class OrganizerService(
     public async Task<IReadOnlyList<EventSummaryResponse>> ListMineAsync(CancellationToken ct)
     {
         await EnsureOrganizerAsync(ct);
-        return await events.GetByOrganizerAsync(currentUser.UserId, ct);
+        return currentUser.IsAdmin
+            ? await events.GetAllAsync(ct)                       // admins manage every organizer's events
+            : await events.GetByOrganizerAsync(currentUser.UserId, ct);
     }
 
     public async Task<EventDashboardResponse> GetDashboardAsync(Guid eventId, CancellationToken ct) =>

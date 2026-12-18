@@ -27,6 +27,17 @@
 
     <!-- Camera QR scanning for the check-in page (loaded only when that page asks for it) -->
     <script src="js/scanner.js"></script>
+    <!-- Wakes the free-hosted API: its sleep page starts the server from a script, so load it hidden -->
+    <script>
+        window.wakeApi = function (url) {
+            if (document.getElementById('api-wake')) return;
+            var f = document.createElement('iframe');
+            f.id = 'api-wake'; f.src = url; f.title = 'API wake-up'; f.setAttribute('aria-hidden', 'true');
+            f.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+            document.body.appendChild(f);
+            setTimeout(function () { f.remove(); }, 180000);
+        };
+    </script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 </html>

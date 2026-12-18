@@ -68,6 +68,10 @@ internal sealed class EventRepository(AppDbContext db) : IEventRepository
     public async Task<IReadOnlyList<EventSummaryResponse>> GetByOrganizerAsync(Guid organizerId, CancellationToken ct) =>
         await Summaries(db.Events.AsNoTracking().Where(e => e.OrganizerId == organizerId).OrderByDescending(e => e.StartsAtUtc), ct);
 
+    /// <summary>Every event from every organizer (admins only).</summary>
+    public async Task<IReadOnlyList<EventSummaryResponse>> GetAllAsync(CancellationToken ct) =>
+        await Summaries(db.Events.AsNoTracking().OrderByDescending(e => e.StartsAtUtc), ct);
+
     /// <summary>One SQL query: event columns + "cheapest tier" and "any tickets left?" as sub-queries.</summary>
     private static async Task<List<EventSummaryResponse>> Summaries(IQueryable<Event> query, CancellationToken ct)
     {

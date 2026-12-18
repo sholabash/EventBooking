@@ -36,6 +36,9 @@ public sealed class User
 
     public bool CanOrganize => Role is UserRole.Organizer or UserRole.Admin;
 
+    /// <summary>Admins can't sign up as admins; the API promotes the emails in "Admin:Emails" at start-up.</summary>
+    public void PromoteToAdmin() => Role = UserRole.Admin;
+
     public static string NormalizeEmail(string? email)
     {
         var value = email?.Trim().ToLowerInvariant() ?? string.Empty;
