@@ -1,0 +1,214 @@
+/* ============================================================
+   Bash Event - "ticket stub" theme (loaded after app.css)
+   Night ink + Danfo yellow + Naija green. Paper-ticket details:
+   notched edges, perforated lines, punch holes.
+   ============================================================ */
+:root {
+    --ink: #15172B;          /* night: header, text */
+    --ink-2: #23264A;
+    --danfo: #FFC529;        /* Lagos bus yellow: the main action */
+    --danfo-dark: #E5A800;
+    --paper: #F2F3F7;        /* page */
+    --jade: #0E9F6E;         /* paid, success */
+    --signal: #E5484D;       /* errors */
+    --lagoon: #3D43D6;       /* links, focus */
+    --amber-text: #9A5B00;   /* yellow-family text that stays readable on white */
+
+    /* Old names used across the app, mapped onto the new palette */
+    --night: var(--ink);
+    --night-2: var(--ink-2);
+    --accent: var(--amber-text);
+    --accent-2: var(--danfo);
+    --violet: var(--lagoon);
+    --muted: #5F6377;
+    --line: #E3E5EE;
+    --bg: var(--paper);
+    --ok: var(--jade);
+    --bad: var(--signal);
+    --radius: 18px;
+    --shadow: 0 1px 0 rgba(21,23,43,.04);
+    --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif;
+}
+
+body { font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.5; }
+h1, h2, h3, .brand-name, .total, .stat-value, .countdown, .position, .verdict h2, .stub-title, .gateway-amount {
+    font-family: var(--display); letter-spacing: -.02em; }
+h1 { font-size: 34px; font-weight: 800; line-height: 1.1; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 17px; font-weight: 700; }
+a { color: var(--lagoon); text-underline-offset: 3px; }
+
+/* Keyboard focus is always visible */
+:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 2px; border-radius: 6px; }
+h1:focus-visible { outline: none; }
+
+/* ---------- Shell ---------- */
+.topbar { background: var(--ink); padding: 12px 32px; border-bottom: 3px solid var(--danfo); }
+.brand { gap: 10px; }
+.brand-mark { width: 38px; height: 38px; background: none; border-radius: 0; }
+.brand-name { font-size: 20px; font-weight: 800; color: #fff; }
+.topnav-link { color: #C9CBE0; border-radius: 999px; }
+.topnav-link.active { background: rgba(255,197,41,.16); color: var(--danfo); }
+.topnav-org { color: var(--danfo); }
+.avatar { background: var(--danfo); color: var(--ink); }
+.footer { border-top: 1px solid var(--line); margin-top: 24px; padding: 28px 20px; display: flex; justify-content: center; align-items: center; gap: 10px; }
+.footer img { width: 22px; height: 22px; }
+
+.boot { background: var(--ink); }
+.boot-logo { width: 84px; height: 84px; background: none; border-radius: 0; animation: tilt 1.4s ease-in-out infinite; }
+@keyframes tilt { 50% { transform: rotate(-8deg) scale(1.05); } }
+
+/* ---------- Buttons + inputs ---------- */
+.btn { border-radius: 12px; font-weight: 700; }
+.btn-accent { background: var(--danfo); color: var(--ink); box-shadow: 0 2px 0 var(--danfo-dark); }
+.btn-accent:hover { filter: none; background: #FFD04F; }
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-primary:hover { filter: none; background: var(--ink-2); }
+.btn-light { border-color: var(--line); }
+.btn-ghost:hover { background: #E8E9F1; }
+.btn-ghost-light { border-color: rgba(255,255,255,.3); }
+.btn-whatsapp { background: #1FA855; }
+.input { border-color: #D4D7E3; border-radius: 12px; }
+.input:focus { outline: 3px solid rgba(61,67,214,.25); border-color: var(--lagoon); }
+.field label { color: #3A3D55; }
+
+/* ---------- Cards, pills, tables ---------- */
+.card { border: 1px solid var(--line); box-shadow: none; }
+.stat, .usp { border: 1px solid var(--line); box-shadow: none; }
+.pill { font-weight: 700; }
+.pill-paid, .pill-published, .pill-converted, .pill-valid { background: #DDF4EA; color: #08704D; }
+.pill-checkedin { background: #E4E5FB; color: #2B30A8; }
+.tag { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--ink); }
+.tag-hot { background: var(--danfo); color: var(--ink); }
+.table th { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 700; }
+.segmented { background: #E8E9F1; }
+.role.active { border-color: var(--ink); background: #FFF6DA; }
+.chip { border-color: var(--line); }
+.chip.active { background: var(--ink); border-color: var(--ink); color: var(--danfo); }
+.progress { background: #E8E9F1; }
+.progress-fill { background: var(--jade); }
+.stat-highlight { background: #FFF6DA; border-color: #F5DC8F; }
+.alert-success { background: #DDF4EA; color: #08704D; }
+
+/* Ticket notches: a half-circle bitten out of each side at --notch from the top. */
+.notched {
+    --notch: 50%;
+    --bite: 11px;
+    -webkit-mask:
+        radial-gradient(circle var(--bite) at 0 var(--notch), #0000 98%, #000) left / 51% 100% no-repeat,
+        radial-gradient(circle var(--bite) at 100% var(--notch), #0000 98%, #000) right / 51% 100% no-repeat;
+            mask:
+        radial-gradient(circle var(--bite) at 0 var(--notch), #0000 98%, #000) left / 51% 100% no-repeat,
+        radial-gradient(circle var(--bite) at 100% var(--notch), #0000 98%, #000) right / 51% 100% no-repeat;
+}
+
+/* ---------- Home: the hero is a ticket with a tear-off squad stub ---------- */
+.hero-ticket { display: grid; grid-template-columns: 1fr 300px; background: var(--ink); color: #fff; border-radius: 28px;
+    margin: 8px 0 26px; overflow: hidden; --notch: 60%; --bite: 18px; }
+.hero-main { padding: 52px 48px 44px; }
+.hero-main h1 { font-size: clamp(40px, 6vw, 72px); line-height: .95; letter-spacing: -.035em; max-width: 9.5em; margin: 0 0 18px; color: #fff; }
+.hero-main h1 .line-2 { display: block; }
+.hero-main p { color: #C9CBE0; font-size: 17px; max-width: 34em; margin: 0; }
+.hero-main .search { margin-top: 28px; }
+.hero-main .search .input { border: 0; background: #fff; }
+.hero-stub { background: var(--danfo); color: var(--ink); padding: 28px 26px; position: relative;
+    border-left: 3px dashed rgba(21,23,43,.55); display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.hero-stub .stub-head { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.1; }
+.hero-stub .stub-sub { font-size: 14px; color: #4A3A05; }
+.squad-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.squad-list li { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.55); border-radius: 12px; padding: 8px 10px; font-weight: 600; }
+.squad-list .who { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--danfo); font-size: 12px; font-weight: 800; }
+.squad-list .state { margin-left: auto; font-size: 12px; font-weight: 700; }
+.squad-list .paid { color: #08704D; }
+.squad-list .paying { color: #6B5204; }
+.hero-stub .stub-foot { font-size: 13px; font-weight: 700; }
+
+.usp-strip { gap: 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.usp { border: 0; border-radius: 0; padding: 18px 20px; }
+.usp + .usp { border-left: 2px dashed var(--line); }
+.usp strong { font-family: var(--display); font-size: 17px; }
+
+/* Event cards are tickets: picture on top, perforation, details below. */
+.event-card { border: 1px solid var(--line); box-shadow: none; --notch: 150px; --bite: 10px; }
+.event-card:hover { transform: translateY(-3px); box-shadow: none; border-color: #C9CCDA; }
+.event-cover { height: 150px; }
+.event-body { border-top: 2px dashed var(--line); padding: 16px 18px 18px; }
+.event-body h3 { font-size: 18px; line-height: 1.2; margin-bottom: 6px; }
+.event-price { color: var(--ink); font-family: var(--display); font-size: 17px; }
+.date-badge { border-radius: 10px; box-shadow: none; border: 2px solid var(--ink); }
+.date-badge span { color: var(--amber-text); }
+.cat-label { color: var(--muted); }
+.week-card { border-radius: 16px; }
+.week-day { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.skeleton { background: linear-gradient(90deg, #E6E8F0 25%, #F1F2F7 50%, #E6E8F0 75%); background-size: 200% 100%; }
+.ext-cover { background-color: var(--ink-2); }
+
+/* ---------- Event page ---------- */
+.event-hero { background: var(--ink); border-radius: 28px; border-bottom: 6px solid var(--danfo); }
+.event-hero h1 { font-size: clamp(32px, 5vw, 52px); color: #fff; }
+.event-hero .tag { background: var(--danfo); }
+.buy-card { border: 2px solid var(--ink); }
+.buy-total { border-top: 2px dashed #C9CCDA; }
+.total { color: var(--ink); }
+.stage { background: var(--ink); color: var(--danfo); letter-spacing: .3em; }
+.tier-0 { background: #3D43D6; } .tier-1 { background: #E5A800; } .tier-2 { background: #0E9F6E; } .tier-3 { background: #D9485F; } .tier-4 { background: #0B84A5; }
+.seat-selected, .dot-selected { background: var(--ink); box-shadow: 0 0 0 2px var(--danfo); }
+.expect-list li::marker { color: var(--danfo-dark); }
+
+/* ---------- Checkout, tickets, check-in ---------- */
+.countdown { color: var(--ink); }
+.spinner { border-top-color: var(--danfo-dark); }
+.ticket { border: 1px solid var(--line); box-shadow: none; --notch: 50%; }
+.ticket-main { border-right: 2px dashed #C9CCDA; }
+.ticket-qr { background: #FFF9E6; }
+.stub-label { color: var(--amber-text); letter-spacing: .04em; }
+.verdict { background: var(--ink); }
+.verdict-yes { background: var(--jade); }
+.verdict-no { background: var(--signal); }
+.verdict h2 { letter-spacing: -.01em; }
+.publish-card { background: #FFF6DA; border-color: #F5DC8F; }
+
+/* ---------- Log-in ---------- */
+.auth-art { background: var(--ink); }
+.auth-art::after { display: none; }
+.auth-art h2 { font-family: var(--display); font-size: 40px; font-weight: 800; }
+.ticket-stub { border-left: 0; background: var(--danfo); --notch: 50%; --bite: 10px; }
+.ticket-stub .stub-label { color: var(--ink); }
+.ticket-stub .stub-meta { color: #4A3A05; }
+
+/* ---------- Squads, community, wizard, admin ---------- */
+.squad-hero { background: var(--ink); border-bottom: 6px solid var(--danfo); border-radius: 28px; }
+.squad-hero h1 { font-size: clamp(28px, 4.5vw, 44px); }
+.squad-progress { background: #E8E9F1; }
+.squad-progress-paid { background: var(--jade); }
+.squad-panel { background: #F4F5FA; border: 1px solid var(--line); }
+.squad-cta { background: #FFF6DA; border-color: #F5DC8F; }
+.community-locked { background: #F4F5FA; }
+.chat { background: #F4F5FA; }
+.chat-msg.mine { background: #FFF1C2; }
+.wizard-steps li.active { background: var(--ink); color: var(--danfo); }
+.wizard-steps li.done { background: #DDF4EA; color: #08704D; }
+.admin-tabs a { border-color: var(--line); }
+.admin-tabs a.active { background: var(--ink); color: var(--danfo); border-color: var(--ink); }
+.bar { background: var(--danfo-dark); }
+.code-block { background: var(--ink); color: #FFE7A0; }
+.forgot-link { color: var(--lagoon); }
+
+/* ---------- Phones ---------- */
+@media (max-width: 860px) {
+    /* Header: logo and account on one line, the menu as a scrollable row underneath */
+    .topbar { padding: 10px 16px; gap: 8px 12px; }
+    .brand { order: 1; }
+    .user { order: 2; margin-left: auto; }
+    .user-name { display: none; }
+    .topnav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -6px; }
+    .topnav-link { flex: 0 0 auto; }
+    .hero-ticket { grid-template-columns: 1fr; -webkit-mask: none; mask: none; }
+    .hero-main { padding: 32px 24px 28px; }
+    .hero-stub { border-left: 0; border-top: 3px dashed rgba(21,23,43,.55); }
+    .usp + .usp { border-left: 0; border-top: 2px dashed var(--line); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -4,15 +4,30 @@
 
 <PageTitle>Bash Event · Go together, pay separately</PageTitle>
 
-<section class="hero">
-    <h1>Go together, <span class="accent">pay separately.</span></h1>
-    <p>Book for the whole squad and send one link - everyone claims a ticket and pays their own share. All-in prices, fair resale, no overselling, ever.</p>
+<section class="hero-ticket notched">
+    <div class="hero-main">
+    <h1>Go together,<span class="line-2">pay separately.</span></h1>
+    <p>Pick tickets for the whole squad and share one link. Everyone claims a seat and pays for their own. The price you see is the price you pay.</p>
     <form class="search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
         @* bind:event="oninput" = the value updates on every key press, so Enter/Search always sees what's typed *@
         <input class="input" placeholder="Search events, artists or venues…" @bind="_search" @bind:event="oninput" />
         <input class="input search-city" placeholder="City (e.g. Lagos)" @bind="_city" @bind:event="oninput" />
         <button class="btn btn-accent" type="submit">Search</button>
     </form>
+    </div>
+    <aside class="hero-stub" aria-label="Example squad">
+        <div>
+            <div class="stub-head">Afrobeats Night</div>
+            <div class="stub-sub">Squad of 4, held for an hour</div>
+        </div>
+        <ul class="squad-list">
+            <li><span class="who">AD</span>Ada<span class="state paid">Paid</span></li>
+            <li><span class="who">TK</span>Tunde<span class="state paid">Paid</span></li>
+            <li><span class="who">FU</span>Funmi<span class="state paid">Paid</span></li>
+            <li><span class="who">ME</span>You<span class="state paying">Paying now</span></li>
+        </ul>
+        <div class="stub-foot">Nobody fronts the money.</div>
+    </aside>
 </section>
 
 <section class="usp-strip">
@@ -115,7 +130,7 @@ else
     <div class="grid">
         @foreach (var e in _result.Items)
         {
-            <a class="event-card" href="@($"events/{e.Id}")">
+            <a class="event-card notched" href="@($"events/{e.Id}")">
                 <div class="event-cover" style="@CardBackground(e)">
                     <div class="date-badge"><span>@Format.Month(e.StartsAtUtc)</span><strong>@Format.Day(e.StartsAtUtc)</strong></div>
                     @if (e.SoldOut) { <span class="tag tag-sold">Sold out · resale &amp; waitlist</span> }
@@ -264,11 +279,15 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
     /// <summary>A colourful cover per event, picked from its ID (no image uploads needed).</summary>
     private static string Cover(Guid id)
     {
+        // Ticket-print covers in the brand colours: a solid colour with fine diagonal print lines.
         string[] gradients =
         [
-            "linear-gradient(135deg,#ff5f6d,#ffc371)", "linear-gradient(135deg,#7f53ac,#647dee)",
-            "linear-gradient(135deg,#11998e,#38ef7d)", "linear-gradient(135deg,#fc466b,#3f5efb)",
-            "linear-gradient(135deg,#f7971e,#ffd200)", "linear-gradient(135deg,#8e2de2,#4a00e0)"
+            "repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 2px,transparent 2px 12px),#15172B",
+            "repeating-linear-gradient(135deg,rgba(21,23,43,.08) 0 2px,transparent 2px 12px),#FFC529",
+            "repeating-linear-gradient(135deg,rgba(255,255,255,.08) 0 2px,transparent 2px 12px),#0E9F6E",
+            "repeating-linear-gradient(135deg,rgba(255,255,255,.08) 0 2px,transparent 2px 12px),#3D43D6",
+            "repeating-linear-gradient(135deg,rgba(255,255,255,.08) 0 2px,transparent 2px 12px),#D9485F",
+            "repeating-linear-gradient(135deg,rgba(255,255,255,.08) 0 2px,transparent 2px 12px),#0B84A5"
         ];
         return gradients[(id.GetHashCode() & 0x7fffffff) % gradients.Length];
     }
