@@ -204,9 +204,9 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
     {
         var query =
             from a in db.ActivityEntries.AsNoTracking()
-            join u in db.Users.AsNoTracking() on a.ActorUserId equals u.Id into actors
+            join u in db.Users.AsNoTracking() on a.ActorUserId equals (Guid?)u.Id into actors
             from u in actors.DefaultIfEmpty()
-            join e in db.Events.AsNoTracking() on a.EventId equals e.Id into evs
+            join e in db.Events.AsNoTracking() on a.EventId equals (Guid?)e.Id into evs
             from e in evs.DefaultIfEmpty()
             select new { a, ActorName = u == null ? null : u.FullName, ActorEmail = u == null ? null : u.Email, EventTitle = e == null ? null : e.Title };
 

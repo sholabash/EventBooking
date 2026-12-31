@@ -65,13 +65,13 @@ public sealed class TicketService(
                 null, null, null, null, null, null, null, null);
 
         var ev = await events.GetByIdAsync(ticket.EventId, ct);
-        var from = (await users.GetByIdAsync(ticket.HolderUserId, ct))?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var sender = (await users.GetByIdAsync(ticket.HolderUserId, ct))?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         var works = ev is not null && ev.Status == Domain.Events.EventStatus.Published && ev.StartsAtUtc > Now &&
                     ticket.Status == TicketStatus.Valid;
         var isYours = currentUser.OptionalUserId == ticket.HolderUserId;
         return new SharedTicketResponse(works,
-            works ? $"{from ?? "A friend"} sent you a ticket." : "This ticket can't be claimed any more.",
-            from, ev?.Id, ev?.Title, ev?.Venue, ev?.City, ev?.StartsAtUtc, ticket.TierName, ticket.SeatLabel, isYours);
+            works ? $"{sender ?? "A friend"} sent you a ticket." : "This ticket can't be claimed any more.",
+            sender, ev?.Id, ev?.Title, ev?.Venue, ev?.City, ev?.StartsAtUtc, ticket.TierName, ticket.SeatLabel, isYours);
     }
 
     /// <summary>The friend accepts: the ticket moves to their account with a new QR code.</summary>
