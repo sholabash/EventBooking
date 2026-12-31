@@ -43,6 +43,12 @@ else
                             @StatusText(t)
                         </span>
                     }
+                    @if (_wallet && t.Status == "Valid" && t.StartsAtUtc > DateTime.UtcNow.AddHours(-12))
+                    {
+                        <button class="btn-wallet" disabled="@_busy" @onclick="() => SaveToWalletAsync(t)">
+                            <span class="wallet-mark" aria-hidden="true"></span> Add to Google Wallet
+                        </button>
+                    }
                     @if (t.StartsAtUtc > DateTime.UtcNow)
                     {
                         @if (t.Status == "Valid")
@@ -85,6 +91,17 @@ else
     private readonly Dictionary<Guid, string> _qr = new();
     private string? _error, _info;
     private bool _busy;
+    private bool _wallet; // Google Wallet is set up on the server
+
+    /// <summary>Opens Google's "Save to Wallet" page; the pass shows the same QR code as this page.</summary>
+    private async Task SaveToWalletAsync(TicketResponse t)
+    {
+        _busy = true;
+        _error = _info = null;
+        try { Navigation.NavigateTo((await Api.GetGoogleWalletLinkAsync(t.Id)).Url); }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
 
     private static string StatusText(TicketResponse t) => t.Status switch
     {
@@ -135,6 +152,7 @@ else
         try
         {
             _tickets = await Api.GetTicketsAsync();
+            try { _wallet = (await Api.GetAuthConfigAsync()).GoogleWallet; } catch (ApiException) { /* no wallet button */ }
             StateHasChanged(); // show the list first, then fill in the QR images one by one
 
             foreach (var t in _tickets.Where(t => t.Status is "Valid" or "CheckedIn"))

@@ -39,6 +39,12 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
         var paidOrders = await db.Orders.CountAsync(o => o.EventId == ev.Id && o.Status == OrderStatus.Paid, ct);
         var checkedIn = await db.Tickets.CountAsync(t => t.EventId == ev.Id && t.Status == TicketStatus.CheckedIn, ct);
         var resold = await db.Tickets.CountAsync(t => t.EventId == ev.Id && t.ResoldAtUtc != null, ct);
+        // Paid tickets (not resale, not free/comp): the ₦100-per-ticket part of our fee.
+        var paidTickets = await (
+                from l in db.OrderLines.AsNoTracking()
+                join o in db.Orders.AsNoTracking() on l.OrderId equals o.Id
+                where o.EventId == ev.Id && o.Status == OrderStatus.Paid && o.ResaleTicketId == null && l.UnitPrice > 0
+                select (int?)l.Quantity).SumAsync(ct) ?? 0;
         var squadOrders = await db.Orders.CountAsync(o => o.EventId == ev.Id && o.SquadCode != null && o.Status == OrderStatus.Paid, ct);
 
         var tierRows = tiers.Select(t => new TierSalesResponse(
@@ -48,7 +54,7 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
 
         return new EventDashboardResponse(ev.Id, ev.Title, ev.Status.ToString(), ev.Currency, ev.StartsAtUtc,
             tierRows.Sum(t => t.Sold), tierRows.Sum(t => t.Capacity), tierRows.Sum(t => t.Revenue), refunded,
-            checkedIn, paidOrders, waiting.Values.Sum(), tierRows, ResoldTickets: resold, SquadOrders: squadOrders);
+            checkedIn, paidOrders, waiting.Values.Sum(), tierRows, ResoldTickets: resold, SquadOrders: squadOrders, PaidTickets: paidTickets);
     }
 
     public async Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct)

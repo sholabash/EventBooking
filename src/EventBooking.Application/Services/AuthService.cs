@@ -9,7 +9,7 @@ namespace EventBooking.Application.Services;
 /// <summary>Sign-up and log-in (same approach as the Digital Wallet).</summary>
 public sealed class AuthService(
     IUserRepository users, ICommunityRepository community, IUnitOfWork unitOfWork, IPasswordHasher hasher,
-    ITokenService tokens, IGoogleTokenValidator google, IEmailSender email, TimeProvider time)
+    ITokenService tokens, IGoogleTokenValidator google, IEmailSender email, IWalletPassIssuer wallet, TimeProvider time)
 {
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken ct)
     {
@@ -63,7 +63,7 @@ public sealed class AuthService(
 
     // ---------------- Sign in with Google ----------------
 
-    public AuthConfigResponse GetConfig() => new(google.ClientId);
+    public AuthConfigResponse GetConfig() => new(google.ClientId, wallet.IsEnabled);
 
     /// <summary>
     /// Google's button gives the browser a signed ID token. We verify it ourselves (signature,

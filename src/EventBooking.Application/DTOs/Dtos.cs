@@ -48,7 +48,9 @@ public sealed class ResetPasswordRequest
 }
 
 /// <summary>What the login page needs to know. GoogleClientId is null when Google sign-in isn't set up.</summary>
-public sealed record AuthConfigResponse(string? GoogleClientId);
+public sealed record AuthConfigResponse(string? GoogleClientId, bool GoogleWallet = false);
+
+public sealed record WalletLinkResponse(string Url);
 
 public sealed record MessageResponse(string Message);
 
@@ -214,7 +216,8 @@ public sealed record EventDashboardResponse(
     Guid EventId, string Title, string Status, string Currency, DateTime StartsAtUtc,
     int TicketsSold, int Capacity, decimal Revenue, decimal Refunded, int CheckedIn, int PaidOrders, int WaitingPeople,
     IReadOnlyList<TierSalesResponse> Tiers,
-    decimal ServiceFeePercent = 0, decimal ServiceFee = 0, decimal NetPayout = 0, int ResoldTickets = 0, int SquadOrders = 0);
+    decimal ServiceFeePercent = 0, decimal ServiceFee = 0, decimal NetPayout = 0, int ResoldTickets = 0, int SquadOrders = 0,
+    int PaidTickets = 0, decimal ServiceFeePerTicket = 0);
 
 public sealed record AttendeeResponse(string FullName, string Email, string TierName, string? SeatLabel,
     string CodeEnd, string Status, DateTime? CheckedInAtUtc);
@@ -318,4 +321,13 @@ public sealed class SetFlagRequest
 {
     public bool Value { get; init; }
 }
+
+// ---------------- SEO ----------------
+
+/// <summary>
+/// What a page needs for search engines and link previews. The website's edge function puts it into
+/// the page's HTML before sending it: title + meta tags in the head, BodyHtml where the app will load.
+/// </summary>
+public sealed record SeoPageResponse(string Title, string Description, string CanonicalUrl, string? ImageUrl,
+    string? JsonLd, string BodyHtml, bool NoIndex = false);
 

@@ -1,1 +1,3 @@
+# The sitemap is built by the API from live events.
+/sitemap.xml    https://bash-event-api-9d6c5.containers.snapdeploy.app/sitemap.xml    200
 /*    /index.html   200

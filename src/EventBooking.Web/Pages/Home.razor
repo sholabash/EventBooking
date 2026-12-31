@@ -53,7 +53,7 @@
         <div class="week-row">
             @foreach (var e in _featured.Items)
             {
-                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                <a class="week-card" href="@EventSlug.Path(e.Id, e.Title, e.City, e.StartsAtUtc)" style="@CardBackground(e)">
                     <span class="week-day">@Format.Month(e.StartsAtUtc) @Format.Day(e.StartsAtUtc) · @e.City</span>
                     <strong>@e.Title</strong>
                     <span class="small">@e.Venue</span>
@@ -71,7 +71,7 @@
         <div class="week-row">
             @foreach (var e in _hot.Items)
             {
-                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                <a class="week-card" href="@EventSlug.Path(e.Id, e.Title, e.City, e.StartsAtUtc)" style="@CardBackground(e)">
                     <span class="week-day">@Format.Month(e.StartsAtUtc) @Format.Day(e.StartsAtUtc) · @e.Sold sold</span>
                     <strong>@e.Title</strong>
                     <span class="small">@e.Venue</span>
@@ -89,7 +89,7 @@
         <div class="week-row">
             @foreach (var e in _week.Items)
             {
-                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                <a class="week-card" href="@EventSlug.Path(e.Id, e.Title, e.City, e.StartsAtUtc)" style="@CardBackground(e)">
                     <span class="week-day">@e.StartsAtUtc.ToLocalTime().ToString("ddd") · @e.StartsAtUtc.ToLocalTime().ToString("h:mm tt")</span>
                     <strong>@e.Title</strong>
                     <span class="small">@e.Venue</span>
@@ -130,7 +130,7 @@ else
     <div class="grid">
         @foreach (var e in _result.Items)
         {
-            <a class="event-card notched" href="@($"events/{e.Id}")">
+            <a class="event-card notched" href="@EventSlug.Path(e.Id, e.Title, e.City, e.StartsAtUtc)">
                 <div class="event-cover" style="@CardBackground(e)">
                     <div class="date-badge"><span>@Format.Month(e.StartsAtUtc)</span><strong>@Format.Day(e.StartsAtUtc)</strong></div>
                     @if (e.SoldOut) { <span class="tag tag-sold">Sold out · resale &amp; waitlist</span> }

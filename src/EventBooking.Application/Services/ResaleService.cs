@@ -24,6 +24,10 @@ public sealed class ResaleService(
     BookingSettings settings,
     TimeProvider time)
 {
+    /// <summary>What a reseller gets back: face value minus the resale fee (ResaleFeePercent), rounded to whole kobo.</summary>
+    public static decimal SellerPayout(decimal faceValue, BookingSettings settings) =>
+        faceValue - Math.Round(faceValue * settings.ResaleFeePercent / 100m, 2, MidpointRounding.AwayFromZero);
+
     public async Task<ResaleActionResponse> ListAsync(Guid ticketId, CancellationToken ct)
     {
         var ticket = await GetMineTrackedAsync(ticketId, ct);
@@ -52,9 +56,11 @@ public sealed class ResaleService(
         }, ct);
 
         var price = Format(faceValue, ev.Currency);
+        var back = Format(SellerPayout(faceValue, settings), ev.Currency);
+        var fee = settings.ResaleFeePercent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
         return new ResaleActionResponse(ticket.Id, ticket.Status.ToString(), offered
-            ? $"Listed at face value ({price}). Someone on the waitlist has first pick - you get {price} back as soon as they pay."
-            : $"Listed at face value ({price}). You get {price} back as soon as someone buys it. You can unlist any time before that.");
+            ? $"Listed at face value ({price}). Someone on the waitlist has first pick - you get {back} back ({price} minus our {fee}% resale fee) as soon as they pay."
+            : $"Listed at face value ({price}). You get {back} back ({price} minus our {fee}% resale fee) as soon as someone buys it. You can unlist any time before that.");
     }
 
     public async Task<ResaleActionResponse> UnlistAsync(Guid ticketId, CancellationToken ct)
@@ -145,6 +151,7 @@ public sealed class ResalePayouts(
     IOrderRepository orders,
     IPaymentGateway gateway,
     IUnitOfWork unitOfWork,
+    BookingSettings settings,
     TimeProvider time)
 {
     public async Task<int> PayDueAsync(CancellationToken ct)
@@ -179,7 +186,8 @@ public sealed class ResalePayouts(
         }
 
         // 2) Money back to the seller's original payment (a partial refund of their order).
-        var amount = ResaleService.FaceValue(order, ticket);
+        // The buyer paid face value; the seller gets that minus our resale fee.
+        var amount = ResaleService.SellerPayout(ResaleService.FaceValue(order, ticket), settings);
         var ok = true;
         if (amount > 0 && order.PaymentReference is not null)
         {

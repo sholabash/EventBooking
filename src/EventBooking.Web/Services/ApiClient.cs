@@ -187,6 +187,9 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
         return "data:image/png;base64," + Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync());
     }
 
+    public Task<WalletLinkResponse> GetGoogleWalletLinkAsync(Guid ticketId) =>
+        SendAsync<WalletLinkResponse>(HttpMethod.Get, $"api/tickets/{ticketId}/google-wallet");
+
     public Task<WaitlistEntryResponse> JoinWaitlistAsync(Guid eventId, Guid tierId, int quantity) =>
         SendAsync<WaitlistEntryResponse>(HttpMethod.Post, $"api/events/{eventId}/waitlist", new JoinWaitlistRequest { TierId = tierId, Quantity = quantity });
 

@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<HostToolsService>();
         services.AddScoped<PartnerService>();
         services.AddScoped<AdminService>();
+        services.AddScoped<SeoService>();
         services.AddScoped<OrganizerService>();
         services.AddScoped<TicketService>();
         services.AddScoped<WaitlistService>();

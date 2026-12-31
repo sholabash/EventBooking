@@ -185,7 +185,7 @@ public interface ICommunityRepository
 /// <summary>Read-only numbers and lists for the admin backend (every user, event and order).</summary>
 public interface IAdminQueries
 {
-    Task<AdminOverviewResponse> GetOverviewAsync(DateTime nowUtc, decimal serviceFeePercent, CancellationToken ct);
+    Task<AdminOverviewResponse> GetOverviewAsync(DateTime nowUtc, BookingSettings settings, CancellationToken ct);
     Task<PagedResult<AdminUserResponse>> SearchUsersAsync(string? search, string? filter, int page, int pageSize, CancellationToken ct);
     Task<AdminUserResponse?> GetUserAsync(Guid userId, CancellationToken ct);
     Task<PagedResult<AdminEventResponse>> SearchEventsAsync(string? search, string? status, int page, int pageSize, CancellationToken ct);
@@ -194,3 +194,16 @@ public interface IAdminQueries
     Task<PagedResult<AdminMessageResponse>> GetMessagesAsync(string? search, int page, int pageSize, CancellationToken ct);
 }
 
+
+/// <summary>Digital wallet passes (Google Wallet). Disabled until the issuer account is configured.</summary>
+public interface IWalletPassIssuer
+{
+    bool IsEnabled { get; }
+
+    /// <summary>A "Save to Google Wallet" link for one ticket. The pass shows the ticket's QR code.</summary>
+    string CreateSaveUrl(WalletTicket ticket);
+}
+
+public sealed record WalletTicket(
+    Guid TicketId, Guid EventId, string EventTitle, string Venue, string City,
+    DateTime StartsAtUtc, DateTime EndsAtUtc, string TierName, string? SeatLabel, string Code, string HolderName);

@@ -1,11 +1,18 @@
 @* One event: details + buying. Tiered events show quantity pickers; Reserved events show the seat map. *@
 @page "/events/{EventId:guid}"
+@page "/events/{EventId:guid}/{Slug}"
 @inject ApiClient Api
 @inject AuthState Auth
 @inject NavigationManager Navigation
 @inject IJSRuntime Js
 
-<PageTitle>@(_event?.Title ?? "Event") · Bash Event</PageTitle>
+<PageTitle>@(_event is null ? "Event | Bash Event" : $"{_event.Title} – {_event.Venue}, {_event.City} | Bash Event")</PageTitle>
+@if (_event is not null)
+{
+    <HeadContent>
+        <meta name="description" content="@($"{_event.Title} at {_event.Venue}, {_event.City}. Buy for your squad and split the payment on Bash Event.")" />
+    </HeadContent>
+}
 
 <Alert Message="@_error" />
 <Alert Message="@_info" Success="true" />
@@ -27,10 +34,12 @@ else
             <div class="share-row">
                 <a class="btn btn-ghost-light" href="@Api.CalendarUrl(_event.Id)" download>📅 Add to calendar</a>
                 <a class="btn btn-ghost-light" href="@GoogleCalendarLink" target="_blank" rel="noopener noreferrer">Google Calendar</a>
+                <button class="btn btn-accent" disabled="@_sharing" @onclick="ShareStoryAsync">@(_sharing ? "Making image…" : "📲 Share to Status")</button>
                 <a class="btn btn-ghost-light" href="@WhatsAppShare" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
                 <a class="btn btn-ghost-light" href="@XShare" target="_blank" rel="noopener noreferrer">Share on X</a>
                 <button class="btn btn-ghost-light" @onclick="CopyLinkAsync">@(_copied ? "✓ Link copied" : "🔗 Copy link")</button>
             </div>
+            @if (_shareNote is not null) { <p class="event-meta">@_shareNote</p> }
             @if (_event.Followers > 0) { <p class="event-meta">👥 @_event.Followers following</p> }
         </div>
     </section>
@@ -162,9 +171,16 @@ else
                         <div class="total">@Format.Money(Total, _event.Currency)</div>
                     </div>
                     <button class="btn btn-accent" disabled="@(_busy || TotalTickets == 0)" @onclick="CheckoutAsync">
-                        @(_busy ? "Holding…" : "Get tickets")
+                        @(_busy ? "Holding…" : _splitWithFriends && CanSplit ? "Get tickets & split" : "Get tickets")
                     </button>
                 </div>
+                @if (CanSplit)
+                {
+                    <label class="split-toggle">
+                        <input type="checkbox" @bind="_splitWithFriends" />
+                        <span><strong>Split with friends.</strong> Everyone pays for their own ticket from a link you share.</span>
+                    </label>
+                }
                 <p class="fine-print">✅ All-in prices: what you see is what you pay - no service fee at checkout.</p>
                 <p class="fine-print">👯 Going with friends? Pick everyone's tickets, then tap <strong>Split with friends</strong> - each person pays their own share.</p>
                 <p class="fine-print">🔁 Can't make it later? Resell at face value from My tickets, right up to the show.</p>
@@ -178,6 +194,10 @@ else
 
 @code {
     [Parameter] public Guid EventId { get; set; }
+    [Parameter] public string? Slug { get; set; } // readable words in the URL; the ID decides the event
+
+    private bool _splitWithFriends;
+    private bool CanSplit => TotalTickets >= 2 && Total > 0;
 
     private EventResponse? _event;
     private SeatMapResponse? _seats;
@@ -247,6 +267,11 @@ else
                 SeatIds = _selectedSeats.ToList()
             };
             var order = await Api.CreateOrderAsync(request, _idempotencyKey);
+            if (_splitWithFriends && CanSplit)
+            {
+                try { await Api.StartSquadAsync(order.Id); }
+                catch (ApiException) { /* the order page still offers "Split with friends" */ }
+            }
             Navigation.NavigateTo($"orders/{order.Id}");
         }
         catch (ApiException ex)
@@ -309,7 +334,48 @@ else
 
     // ---------- Share + calendar ----------
     private bool _copied;
-    private string PageUrl => $"{Navigation.BaseUri}events/{EventId}";
+    private bool _sharing;
+    private string? _shareNote;
+    private string PageUrl => _event is null
+        ? $"{Navigation.BaseUri}events/{EventId}"
+        : Navigation.BaseUri + EventSlug.Path(_event.Id, _event.Title, _event.City, _event.StartsAtUtc);
+
+    /// <summary>A phone-sized picture of the event for WhatsApp Status / Instagram stories.</summary>
+    private async Task ShareStoryAsync()
+    {
+        if (_event is null) return;
+        _sharing = true;
+        _shareNote = null;
+        try
+        {
+            var from = _event.Tiers.Count == 0 ? (decimal?)null : _event.Tiers.Min(t => t.Price);
+            var category = Categories.Of(_event.Category);
+            var result = await Js.InvokeAsync<string>("bashShareCard.share", new
+            {
+                title = _event.Title,
+                when = Format.When(_event.StartsAtUtc),
+                where = $"{_event.Venue}, {_event.City}",
+                month = Format.Month(_event.StartsAtUtc),
+                day = Format.Day(_event.StartsAtUtc),
+                price = from is null ? null : from == 0 ? "Free entry" : $"From {Format.Money(from.Value, _event.Currency)}",
+                emoji = category.Emoji,
+                photoUrl = _event.PhotoIds is { Count: > 0 } p ? Api.PhotoUrl(_event.Id, p[0]) : null,
+                url = PageUrl,
+                host = new Uri(Navigation.BaseUri).Host,
+                fileName = EventSlug.For(_event.Title, _event.City, _event.StartsAtUtc)
+            });
+            if (result == "downloaded")
+                _shareNote = "Image saved, and the link is copied. Post the image to your Status and paste the link.";
+        }
+        catch (JSException)
+        {
+            _shareNote = "Couldn't make the image on this browser. Use Share on WhatsApp instead.";
+        }
+        finally
+        {
+            _sharing = false;
+        }
+    }
 
     private string WhatsAppShare => "https://wa.me/?text=" + Uri.EscapeDataString($"{_event?.Title} 🎉 {PageUrl}");
 

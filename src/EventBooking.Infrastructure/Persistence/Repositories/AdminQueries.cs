@@ -1,3 +1,4 @@
+using EventBooking.Application;
 using EventBooking.Application.Abstractions;
 using EventBooking.Application.DTOs;
 using EventBooking.Domain.Events;
@@ -11,7 +12,7 @@ namespace EventBooking.Infrastructure.Persistence.Repositories;
 /// <summary>Read-only queries for the admin backend. Everything is AsNoTracking and paged.</summary>
 internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
 {
-    public async Task<AdminOverviewResponse> GetOverviewAsync(DateTime nowUtc, decimal serviceFeePercent, CancellationToken ct)
+    public async Task<AdminOverviewResponse> GetOverviewAsync(DateTime nowUtc, BookingSettings settings, CancellationToken ct)
     {
         var weekAgo = nowUtc.AddDays(-7);
         var since = nowUtc.Date.AddDays(-13);
@@ -29,6 +30,11 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
         // Resale purchases replace money the seller got back, so they aren't counted as new revenue.
         var revenue = await db.Orders.Where(o => o.Status == OrderStatus.Paid && o.ResaleTicketId == null)
             .SumAsync(o => (decimal?)o.Total, ct) ?? 0m;
+        var paidTickets = await (
+                from l in db.OrderLines
+                join o in db.Orders on l.OrderId equals o.Id
+                where o.Status == OrderStatus.Paid && o.ResaleTicketId == null && l.UnitPrice > 0
+                select (int?)l.Quantity).SumAsync(ct) ?? 0;
         var refunded = await db.Orders.Where(o => o.Status == OrderStatus.Refunded)
             .SumAsync(o => (decimal?)o.Total, ct) ?? 0m;
 
@@ -51,7 +57,7 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
         }
 
         return new AdminOverviewResponse(users, newUsers, admins, suspended, events, upcoming, ticketsSold, paidOrders,
-            revenue, refunded, serviceFeePercent, Math.Round(revenue * serviceFeePercent / 100m, 2),
+            revenue, refunded, settings.ServiceFeePercent, Fees.Service(revenue, paidTickets, settings),
             payoutsWaiting, payoutsStuck, messages,
             Days(signups.Select(s => (s.Day, s.Count))), Days(tickets.Select(t => (t.Day, t.Count))));
     }

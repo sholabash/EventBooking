@@ -220,6 +220,10 @@ public sealed class TicketsController(TicketService tickets) : ControllerBase
     [HttpGet("{id:guid}/qr")]
     public async Task<IActionResult> Qr(Guid id, CancellationToken ct) =>
         File(await tickets.GetQrPngAsync(id, ct), "image/png");
+
+    /// <summary>A "Save to Google Wallet" link for this ticket.</summary>
+    [HttpGet("{id:guid}/google-wallet")]
+    public Task<WalletLinkResponse> GoogleWallet(Guid id, CancellationToken ct) => tickets.GetGoogleWalletLinkAsync(id, ct);
 }
 
 [ApiController]
@@ -449,4 +453,37 @@ public sealed class AdminController(AdminService admin) : ControllerBase
         await admin.DeleteMessageAsync(id, ct);
         return NoContent();
     }
+}
+
+/// <summary>
+/// Search-engine content for the website's public pages, and the sitemap. The website's Netlify
+/// edge function calls /api/seo/page and puts the result into the HTML it sends; Netlify serves
+/// /sitemap.xml from here.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+public sealed class SeoController(SeoService seo, IConfiguration configuration) : ControllerBase
+{
+    /// <summary>?path=/events/{id}/{slug} | / | /lagos/concerts. 404 when the page has no public content.</summary>
+    [HttpGet("api/seo/page")]
+    public async Task<ActionResult<SeoPageResponse>> GetPage([FromQuery, StringLength(300)] string path, CancellationToken ct)
+    {
+        var page = await seo.GetPageAsync(path, WebBase, ApiBase, ct);
+        if (page is null) return NotFound();
+        Response.Headers.CacheControl = "public, max-age=300"; // 5 minutes: fresh enough for sold-out changes
+        return page;
+    }
+
+    [HttpGet("sitemap.xml")]
+    public async Task<IActionResult> Sitemap(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "public, max-age=3600";
+        return Content(await seo.GetSitemapAsync(WebBase, ct), "application/xml", System.Text.Encoding.UTF8);
+    }
+
+    private string WebBase => (configuration["WebApp:BaseUrl"] ?? "https://bash-event.netlify.app/").TrimEnd('/');
+
+    /// <summary>This API's public address, for photo links. Behind the host's proxy the request looks like http, so https is assumed outside localhost.</summary>
+    private string ApiBase => configuration["Api:PublicBaseUrl"]?.TrimEnd('/')
+        ?? (Request.Host.Host is "localhost" or "127.0.0.1" ? $"{Request.Scheme}://{Request.Host}" : $"https://{Request.Host}");
 }

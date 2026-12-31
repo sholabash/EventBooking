@@ -32,6 +32,7 @@ var payments = configuration.GetSection("Payments").Get<PaymentSettings>() ?? ne
 var discover = configuration.GetSection("Discover").Get<DiscoverSettings>() ?? new DiscoverSettings();
 var email = configuration.GetSection("Email").Get<EventBooking.Infrastructure.Email.EmailSettings>() ?? new();
 var google = configuration.GetSection("Google").Get<GoogleSettings>() ?? new GoogleSettings();
+var googleWallet = configuration.GetSection("GoogleWallet").Get<GoogleWalletSettings>() ?? new GoogleWalletSettings();
 
 // ---------------------------------------------------------------------------
 // 2. Services
@@ -40,6 +41,8 @@ builder.Services.AddApplication(booking);
 builder.Services.AddInfrastructure(connectionString, payments, discover, email); // picks Simulated or Paystack
 builder.Services.AddSingleton(google);
 builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
+builder.Services.AddSingleton(googleWallet);
+builder.Services.AddSingleton<IWalletPassIssuer, GoogleWalletIssuer>();
 
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
@@ -117,6 +120,7 @@ if (configuration.GetValue<bool>("Demo:Enabled"))
 await EventBooking.Api.Admin.AdminBootstrapper.PromoteAsync(app.Services, configuration, app.Logger);
 
 app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
+app.Logger.LogInformation("Google Wallet passes: {State}", googleWallet.IsComplete ? "configured" : "off - set GoogleWallet:IssuerId, ServiceAccountEmail and PrivateKey to enable");
 app.Logger.LogInformation("Sign in with Google: {State}", google.ClientId is { Length: > 0 } ? "on" : "off - set Google:ClientId to enable");
 app.Logger.LogInformation("Email: {State}", email.Enabled ? $"SMTP via {email.Host}" : "off - set Email:Host to send password reset emails");
 app.Logger.LogInformation("Discover (SerpApi events): {State}", discover.Enabled ? "on" : "off - set Discover:SerpApiKey to enable");

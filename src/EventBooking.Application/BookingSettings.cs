@@ -18,6 +18,12 @@ public sealed class BookingSettings
     /// </summary>
     public decimal ServiceFeePercent { get; set; } = 5m;
 
+    /// <summary>Plus this much per paid ticket (also from the payout): keeps cheap tickets from losing money on card fees.</summary>
+    public decimal ServiceFeePerTicket { get; set; } = 100m;
+
+    /// <summary>Fair resale: the buyer pays face value; the seller gets face value minus this percentage.</summary>
+    public decimal ResaleFeePercent { get; set; } = 5m;
+
     /// <summary>Host referrals: share of each referred host's ticket revenue, and the most one referrer can earn.</summary>
     public decimal ReferralRewardPercent { get; set; } = 1m;
     public decimal ReferralRewardCap { get; set; } = 100_000m;

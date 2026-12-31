@@ -25,7 +25,7 @@ public sealed class AdminService(
     public Task<AdminOverviewResponse> GetOverviewAsync(CancellationToken ct)
     {
         EnsureAdmin();
-        return queries.GetOverviewAsync(Now, settings.ServiceFeePercent, ct);
+        return queries.GetOverviewAsync(Now, settings, ct);
     }
 
     // ---------------- Users ----------------

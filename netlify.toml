@@ -12,6 +12,20 @@
   DOTNET_CLI_TELEMETRY_OPTOUT = "1"
   DOTNET_NOLOGO = "1"
 
+# SEO: public pages get their title, meta tags, Google Event data and readable content added
+# by netlify/edge-functions/seo.js (set BASH_API_URL in Netlify if the API address changes).
+[[edge_functions]]
+  path = "/"
+  function = "seo"
+
+[[edge_functions]]
+  path = "/events/*"
+  function = "seo"
+
+[[edge_functions]]
+  path = "/lagos/*"
+  function = "seo"
+
 # Blazor is a single-page app: send every route to index.html.
 [[redirects]]
   from = "/*"

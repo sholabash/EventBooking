@@ -176,8 +176,12 @@ public sealed class OrganizerService(
     public async Task<EventDashboardResponse> GetDashboardAsync(Guid eventId, CancellationToken ct)
     {
         var d = await dashboard.GetDashboardAsync(await GetOwnedAsync(eventId, ct), ct);
-        var fee = Math.Round(d.Revenue * settings.ServiceFeePercent / 100m, 2, MidpointRounding.AwayFromZero);
-        return d with { ServiceFeePercent = settings.ServiceFeePercent, ServiceFee = fee, NetPayout = d.Revenue - fee };
+        var fee = Fees.Service(d.Revenue, d.PaidTickets, settings);
+        return d with
+        {
+            ServiceFeePercent = settings.ServiceFeePercent, ServiceFeePerTicket = settings.ServiceFeePerTicket,
+            ServiceFee = fee, NetPayout = d.Revenue - fee
+        };
     }
 
     public async Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct)

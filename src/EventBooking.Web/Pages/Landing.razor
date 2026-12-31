@@ -1,0 +1,80 @@
+@* SEO landing pages: /lagos/concerts, /lagos/this-weekend ... one page per search people make. *@
+@page "/lagos/{Topic}"
+@inject ApiClient Api
+
+@if (_topic is null)
+{
+    <PageTitle>Not found | Bash Event</PageTitle>
+    <div class="empty"><h1>Page not found</h1><a class="btn btn-accent" href="">See all events</a></div>
+}
+else
+{
+    <PageTitle>@_topic.Title | Bash Event</PageTitle>
+    <HeadContent><meta name="description" content="@_topic.Description" /></HeadContent>
+
+    <div class="page-head">
+        <h1>@_topic.Title</h1>
+        <p class="muted">@_topic.Description</p>
+    </div>
+
+    <Alert Message="@_error" />
+
+    @if (_events is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (_events.Items.Count == 0)
+    {
+        <div class="empty">
+            <h2>Nothing listed right now</h2>
+            <p class="muted">New events go up every week.</p>
+            <a class="btn btn-accent" href="">See all events</a>
+        </div>
+    }
+    else
+    {
+        <div class="grid">
+            @foreach (var e in _events.Items)
+            {
+                <a class="event-card notched" href="@EventSlug.Path(e.Id, e.Title, e.City, e.StartsAtUtc)">
+                    <div class="event-cover" style="@(e.CoverPhotoId is { } photo ? $"background:url('{Api.PhotoUrl(e.Id, photo)}') center/cover" : "background:var(--ink)")">
+                        <div class="date-badge"><span>@Format.Month(e.StartsAtUtc)</span><strong>@Format.Day(e.StartsAtUtc)</strong></div>
+                        @if (e.SoldOut) { <span class="tag tag-sold">Sold out</span> }
+                        else if (Categories.Badge(e) is { } badge) { <span class="tag tag-hot">@badge</span> }
+                    </div>
+                    <div class="event-body">
+                        <h3>@e.Title</h3>
+                        <p class="muted small">@e.Venue, @e.City</p>
+                        <p class="muted small">@Format.When(e.StartsAtUtc)</p>
+                        <div class="event-price">@(e.FromPrice is { } p ? (p == 0 ? "Free" : $"From {Format.Money(p, e.Currency)}") : "")</div>
+                    </div>
+                </a>
+            }
+        </div>
+    }
+
+    <h2 class="landing-more">More in Lagos</h2>
+    <div class="chips">
+        @foreach (var t in LandingPages.All.Where(t => t.Slug != _topic.Slug))
+        {
+            <a class="chip" href="@($"lagos/{t.Slug}")">@t.Title</a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Topic { get; set; } = "";
+
+    private LandingPages.Topic? _topic;
+    private PagedResult<EventSummaryResponse>? _events;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _topic = LandingPages.Find(Topic);
+        _events = null;
+        if (_topic is null) return;
+        try { _events = await Api.SearchEventsAsync(null, null, 1, _topic.Category, _topic.When, pageSize: 48); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

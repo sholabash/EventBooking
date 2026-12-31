@@ -31,7 +31,7 @@
                 <div class="stat"><span class="stat-label">Users</span><span class="stat-value">@o.Users</span><span class="stat-sub">+@o.NewUsers7Days this week · @o.Admins admin(s) · @o.SuspendedUsers suspended</span></div>
                 <div class="stat"><span class="stat-label">Events</span><span class="stat-value">@o.Events</span><span class="stat-sub">@o.PublishedUpcoming live and upcoming</span></div>
                 <div class="stat"><span class="stat-label">Tickets</span><span class="stat-value">@o.TicketsSold</span><span class="stat-sub">@o.PaidOrders paid orders</span></div>
-                <div class="stat stat-highlight"><span class="stat-label">Revenue (all-in)</span><span class="stat-value">@Format.Money(o.Revenue, "NGN")</span><span class="stat-sub">your @o.ServiceFeePercent.ToString("0.#")% fee: @Format.Money(o.ServiceFees, "NGN") · refunded @Format.Money(o.Refunded, "NGN")</span></div>
+                <div class="stat stat-highlight"><span class="stat-label">Revenue (all-in)</span><span class="stat-value">@Format.Money(o.Revenue, "NGN")</span><span class="stat-sub">your fee (@o.ServiceFeePercent.ToString("0.#")% + ₦100/ticket): @Format.Money(o.ServiceFees, "NGN") · refunded @Format.Money(o.Refunded, "NGN")</span></div>
                 <div class="stat"><span class="stat-label">Resale payouts</span><span class="stat-value">@o.ResalePayoutsWaiting</span><span class="stat-sub">waiting · @o.ResalePayoutsStuck stuck</span></div>
                 <div class="stat"><span class="stat-label">Chat</span><span class="stat-value">@o.ChatMessages7Days</span><span class="stat-sub">messages this week</span></div>
             </div>

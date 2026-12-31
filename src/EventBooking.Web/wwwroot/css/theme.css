@@ -218,3 +218,31 @@ h1:focus-visible { outline: none; }
 .chat-event { align-self: center; display: flex; gap: 8px; align-items: center; font-size: 13px; color: #3A3D55;
     background: #fff; border: 1px dashed #C9CCDA; border-radius: 999px; padding: 5px 14px; }
 .chat-event-paid { border-style: solid; border-color: #A7E3C9; background: #EEFAF4; color: #08704D; }
+
+/* ---------- Content added for search engines (shown only until the app loads) ---------- */
+#app > .seo { max-width: 860px; margin: 0 auto; padding: 32px 24px 0; color: var(--ink); font-family: "Figtree", system-ui, sans-serif; }
+#app > .seo h1 { font-family: var(--display); font-size: 32px; }
+#app > .seo a { color: var(--lagoon); }
+#app > .seo ~ .boot { min-height: 30vh; }
+
+/* ---------- Privacy / terms ---------- */
+.legal { max-width: 720px; margin: 0 auto; padding: 8px 0 48px; line-height: 1.65; }
+.legal h2 { margin-top: 32px; font-size: 20px; }
+.legal li { margin-bottom: 6px; }
+
+/* ---------- Landing pages / split toggle / footer links ---------- */
+.landing-more { margin-top: 40px; font-size: 20px; }
+.split-toggle { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--danfo, #FFC529) 18%, transparent); cursor: pointer; font-size: 14px; }
+.split-toggle input { margin-top: 3px; accent-color: var(--ink, #15172B); }
+.footer-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.footer-links a { color: inherit; opacity: .8; }
+.footer-links a:hover { opacity: 1; }
+
+/* ---------- Add to Google Wallet (Google asks for a black pill button with its wordmark) ---------- */
+.btn-wallet { display: inline-flex; align-items: center; gap: 10px; margin: 10px 0 4px; padding: 10px 18px 10px 14px;
+    border: 0; border-radius: 999px; background: #000; color: #fff; font: 600 14px/1 "Figtree", system-ui, sans-serif; cursor: pointer; }
+.btn-wallet:hover { background: #222; }
+.btn-wallet:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 2px; }
+.btn-wallet:disabled { opacity: .6; cursor: default; }
+.wallet-mark { width: 22px; height: 16px; border-radius: 4px;
+    background: linear-gradient(180deg, #4285F4 0 25%, #34A853 25% 50%, #FBBC04 50% 75%, #EA4335 75%); }
