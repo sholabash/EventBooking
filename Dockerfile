@@ -20,6 +20,12 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 
+# Kerberos library: .NET's networking and the Postgres driver look for it at startup.
+# Without it the logs show "libgssapi_krb5.so.2: cannot open shared object file", which hosts read as a crash.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libkrb5-3 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Non-root user: if the app were ever compromised, the attacker is not root.
 USER $APP_UID
 ENV ASPNETCORE_ENVIRONMENT=Production

@@ -24,7 +24,13 @@ public static class DependencyInjection
         payments.Validate();
         services.AddSingleton(payments);
 
-        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
+        // Neon/Postgres here never uses Kerberos. Without this, Npgsql tries GSS encryption on every
+        // connection and logs "Cannot load library libgssapi_krb5.so.2" on slim Linux images.
+        var csb = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        if (!connectionString.Contains("Gss", StringComparison.OrdinalIgnoreCase))
+            csb.GssEncryptionMode = Npgsql.GssEncryptionMode.Disable;
+        var finalConnectionString = csb.ConnectionString;
+        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(finalConnectionString));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IEventRepository, EventRepository>();
