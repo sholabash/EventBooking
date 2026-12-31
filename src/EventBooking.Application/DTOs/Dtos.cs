@@ -70,6 +70,20 @@ public sealed class EventDetailsRequest
     [StringLength(20)] public string Category { get; init; } = "Other";
     /// <summary>One highlight per line: line-up, dress code, parking...</summary>
     [StringLength(2000)] public string WhatToExpect { get; init; } = "";
+    /// <summary>"Named tickets only". Null keeps the current setting.</summary>
+    public bool? RequireNamedTickets { get; init; }
+    /// <summary>Ticket, Pass or Invite. Null keeps the current setting.</summary>
+    [StringLength(10)] public string? AdmissionType { get; init; }
+    /// <summary>Invite-only (hidden from listings and Google). Null keeps the current setting.</summary>
+    public bool? IsPrivate { get; init; }
+}
+
+/// <summary>Change a tier. Leave a field null to keep it.</summary>
+public sealed class UpdateTierRequest
+{
+    [StringLength(40, MinimumLength = 1)] public string? Name { get; init; }
+    [Range(0, 10_000_000)] public decimal? Price { get; init; }
+    [Range(1, 100_000)] public int? Capacity { get; init; }
 }
 
 public sealed class AddTierRequest
@@ -103,14 +117,15 @@ public sealed record EventSummaryResponse(
     Guid Id, string Title, string Venue, string City, DateTime StartsAtUtc, string SeatingMode, string Status,
     string Currency, decimal? FromPrice, bool SoldOut,
     string Category = "Other", int TicketsLeft = 0, int Capacity = 0, Guid? CoverPhotoId = null, int Sold = 0,
-    bool IsFeatured = false);
+    bool IsFeatured = false, bool IsPrivate = false, string AdmissionType = "Ticket");
 
 public sealed record EventResponse(
     Guid Id, Guid OrganizerId, string Title, string Description, string Venue, string City,
     DateTime StartsAtUtc, DateTime EndsAtUtc, string SeatingMode, string Status, string Currency,
     bool OnSale, IReadOnlyList<TierResponse> Tiers, string Category = "Other",
     string WhatToExpect = "", Guid SeriesId = default, Guid? PreviousEditionId = null,
-    IReadOnlyList<Guid>? PhotoIds = null, int Followers = 0);
+    IReadOnlyList<Guid>? PhotoIds = null, int Followers = 0, bool RequireNamedTickets = false,
+    string AdmissionType = "Ticket", bool IsPrivate = false);
 
 public sealed record SeatResponse(Guid Id, Guid TierId, string Row, int Number, string Label, string Status);
 
@@ -188,11 +203,51 @@ public sealed record PaymentResultResponse(Guid OrderId, string OrderStatus, boo
 public sealed record TicketResponse(
     Guid Id, Guid OrderId, Guid EventId, string EventTitle, string Venue, DateTime StartsAtUtc,
     string TierName, string? SeatLabel, string Code, string Status, DateTime? CheckedInAtUtc,
-    bool Resold = false, bool ResalePending = false);
+    bool Resold = false, bool ResalePending = false,
+    bool ShareOpen = false, string? ReceivedFrom = null, bool CanResell = true,
+    string? GuestName = null, bool NameRequired = false, bool NameLocked = false, string AdmissionType = "Ticket");
+
+public sealed class SetGuestNameRequest
+{
+    /// <summary>Empty clears the name.</summary>
+    [StringLength(60)] public string? Name { get; init; }
+}
+
+/// <summary>The secret part of a "send to a friend" link (/t/{token}). Returned once.</summary>
+public sealed record TicketShareResponse(string Token);
+
+/// <summary>What the friend sees when they open a shared ticket link.</summary>
+public sealed record SharedTicketResponse(bool Works, string Message, string? FromFirstName, Guid? EventId,
+    string? EventTitle, string? Venue, string? City, DateTime? StartsAtUtc, string? TierName, string? SeatLabel, bool IsYours = false);
 
 public sealed record ResaleActionResponse(Guid TicketId, string Status, string Message);
 
-public sealed record CheckInResponse(bool Admitted, string Message, string? TierName, string? SeatLabel, string? HolderName);
+// ---------------- Door team (scanner links) ----------------
+
+// ---------------- Admin activity feed ----------------
+
+public sealed record AdminActivityResponse(Guid Id, DateTime AtUtc, string Area, string Action, string Summary, bool Important,
+    Guid? ActorUserId, string? ActorName, string? ActorEmail, Guid? EventId, string? EventTitle);
+
+public sealed record UnseenCountResponse(int Count);
+
+public sealed record ScannerLinkResponse(Guid Id, string Name, bool Active, int ScanCount, DateTime? LastScanAtUtc, DateTime CreatedAtUtc);
+
+/// <summary>Token is the secret part of the link (/scan/{token}); it's only ever returned here, once.</summary>
+public sealed record ScannerLinkCreatedResponse(ScannerLinkResponse Link, string Token);
+
+public sealed class CreateScannerLinkRequest
+{
+    [Required, StringLength(40, MinimumLength = 1)] public string Name { get; init; } = "";
+}
+
+/// <summary>What a helper's phone shows when they open their link.</summary>
+public sealed record ScannerSessionResponse(bool Works, string Message, string? LinkName, Guid? EventId, string? EventTitle,
+    string? Venue, DateTime? StartsAtUtc);
+
+/// <param name="CheckId">Named-tickets event: the door should check that the guest's ID matches HolderName.</param>
+public sealed record CheckInResponse(bool Admitted, string Message, string? TierName, string? SeatLabel, string? HolderName,
+    bool CheckId = false);
 
 // ---------------- Waitlist ----------------
 

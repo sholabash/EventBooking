@@ -1,5 +1,13 @@
 namespace EventBooking.Domain.Events;
 
+/// <summary>What guests get: a concert sells tickets, a house party gives passes, a wedding sends invites.</summary>
+public enum AdmissionType
+{
+    Ticket = 1,
+    Pass = 2,
+    Invite = 3
+}
+
 public enum EventStatus
 {
     Draft = 1,      // only the organizer can see it; tiers and seats can still change

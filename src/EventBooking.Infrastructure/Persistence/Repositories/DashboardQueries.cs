@@ -57,6 +57,14 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
             checkedIn, paidOrders, waiting.Values.Sum(), tierRows, ResoldTickets: resold, SquadOrders: squadOrders, PaidTickets: paidTickets);
     }
 
+    public async Task<IReadOnlyList<HolderContact>> GetTicketHolderContactsAsync(Guid eventId, CancellationToken ct) =>
+        await (from u in db.Users.AsNoTracking()
+               where db.Tickets.Any(t => t.EventId == eventId && t.HolderUserId == u.Id &&
+                                         (t.Status == TicketStatus.Valid || t.Status == TicketStatus.Listed))
+               orderby u.Email
+               select new HolderContact(u.Email, u.FullName))
+            .ToListAsync(ct);
+
     public async Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct)
     {
         var query =

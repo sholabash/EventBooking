@@ -33,6 +33,18 @@ window.qrScanner = (() => {
                 },
                 () => { /* no QR in this frame - ignore */ });
         },
+        // A buzz and a beep, so the helper doesn't have to look at the screen for every guest.
+        feedback(ok) {
+            try { navigator.vibrate?.(ok ? 80 : [120, 80, 120]); } catch { }
+            try {
+                const ctx = window.__beepCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator(), gain = ctx.createGain();
+                osc.frequency.value = ok ? 880 : 220;
+                gain.gain.value = 0.08;
+                osc.connect(gain); gain.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + (ok ? 0.12 : 0.35));
+            } catch { }
+        },
         async stop() {
             if (scanner) {
                 try { await scanner.stop(); } catch { }

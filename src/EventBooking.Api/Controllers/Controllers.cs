@@ -95,6 +95,16 @@ public sealed class OrganizerController(OrganizerService organizer) : Controller
     public Task<EventResponse> AddTier(Guid id, AddTierRequest request, CancellationToken ct) =>
         organizer.AddTierAsync(id, request, ct);
 
+    /// <summary>Draft seat-map event: drop the seat map and sell ticket counts instead.</summary>
+    [HttpPost("{id:guid}/switch-to-ticket-counts")]
+    public Task<EventResponse> SwitchToTicketCounts(Guid id, CancellationToken ct) =>
+        organizer.SwitchToTicketCountsAsync(id, ct);
+
+    /// <summary>Rename a tier, change its price (before anyone buys) or how many tickets it has.</summary>
+    [HttpPut("{id:guid}/tiers/{tierId:guid}")]
+    public Task<EventResponse> UpdateTier(Guid id, Guid tierId, UpdateTierRequest request, CancellationToken ct) =>
+        organizer.UpdateTierAsync(id, tierId, request, ct);
+
     [HttpDelete("{id:guid}/tiers/{tierId:guid}")]
     public Task<EventResponse> RemoveTier(Guid id, Guid tierId, CancellationToken ct) =>
         organizer.RemoveTierAsync(id, tierId, ct);
@@ -121,6 +131,19 @@ public sealed class OrganizerController(OrganizerService organizer) : Controller
         organizer.GetAttendeesAsync(id, search, page, pageSize, ct);
 
     /// <summary>Scan at the door: { "code": "EVT-7KQ2-M9XD-4HCF-PZ1B" }. Always 200; "admitted" says yes/no.</summary>
+    // ---- Door team: scanner links for helpers ----
+    [HttpGet("{id:guid}/door-links")]
+    public Task<IReadOnlyList<ScannerLinkResponse>> DoorLinks(Guid id, [FromServices] ScannerService scanner, CancellationToken ct) =>
+        scanner.ListAsync(id, ct);
+
+    [HttpPost("{id:guid}/door-links")]
+    public Task<ScannerLinkCreatedResponse> CreateDoorLink(Guid id, CreateScannerLinkRequest request, [FromServices] ScannerService scanner, CancellationToken ct) =>
+        scanner.CreateAsync(id, request, ct);
+
+    [HttpDelete("{id:guid}/door-links/{linkId:guid}")]
+    public Task<ScannerLinkResponse> RevokeDoorLink(Guid id, Guid linkId, [FromServices] ScannerService scanner, CancellationToken ct) =>
+        scanner.RevokeAsync(id, linkId, ct);
+
     [HttpPost("{id:guid}/check-in")]
     public Task<CheckInResponse> CheckIn(Guid id, CheckInRequest request, CancellationToken ct) =>
         organizer.CheckInAsync(id, request.Code, ct);
@@ -220,6 +243,22 @@ public sealed class TicketsController(TicketService tickets) : ControllerBase
     [HttpGet("{id:guid}/qr")]
     public async Task<IActionResult> Qr(Guid id, CancellationToken ct) =>
         File(await tickets.GetQrPngAsync(id, ct), "image/png");
+
+    /// <summary>Put a guest's name on this ticket (empty clears it).</summary>
+    [HttpPut("{id:guid}/name")]
+    public Task<TicketResponse> SetName(Guid id, SetGuestNameRequest request, CancellationToken ct) =>
+        tickets.SetGuestNameAsync(id, request, ct);
+
+    /// <summary>Make a "send to a friend" link for this ticket (replaces any older link).</summary>
+    [HttpPost("{id:guid}/share")]
+    public Task<TicketShareResponse> Share(Guid id, CancellationToken ct) => tickets.ShareAsync(id, ct);
+
+    [HttpDelete("{id:guid}/share")]
+    public async Task<IActionResult> CancelShare(Guid id, CancellationToken ct)
+    {
+        await tickets.CancelShareAsync(id, ct);
+        return NoContent();
+    }
 
     /// <summary>A "Save to Google Wallet" link for this ticket.</summary>
     [HttpGet("{id:guid}/google-wallet")]
@@ -393,6 +432,22 @@ public sealed class PartnerController(PartnerService partner) : ControllerBase
 [Authorize(Policy = AuthPolicies.Admin)]
 public sealed class AdminController(AdminService admin) : ControllerBase
 {
+    // ---- Activity feed: every important change users make ----
+    [HttpGet("activity")]
+    public Task<PagedResult<AdminActivityResponse>> Activity([FromQuery, StringLength(12)] string? area,
+        [FromQuery, StringLength(100)] string? search, [FromQuery] bool important = false, [FromQuery] int page = 1,
+        CancellationToken ct = default) => admin.GetActivityAsync(area, search, important, page, ct);
+
+    [HttpGet("activity/unseen")]
+    public Task<UnseenCountResponse> UnseenActivity(CancellationToken ct) => admin.CountUnseenActivityAsync(ct);
+
+    [HttpPost("activity/seen")]
+    public async Task<IActionResult> ActivitySeen(CancellationToken ct)
+    {
+        await admin.MarkActivitySeenAsync(ct);
+        return NoContent();
+    }
+
     [HttpGet("overview")]
     public Task<AdminOverviewResponse> Overview(CancellationToken ct) => admin.GetOverviewAsync(ct);
 
@@ -486,4 +541,39 @@ public sealed class SeoController(SeoService seo, IConfiguration configuration) 
     /// <summary>This API's public address, for photo links. Behind the host's proxy the request looks like http, so https is assumed outside localhost.</summary>
     private string ApiBase => configuration["Api:PublicBaseUrl"]?.TrimEnd('/')
         ?? (Request.Host.Host is "localhost" or "127.0.0.1" ? $"{Request.Scheme}://{Request.Host}" : $"https://{Request.Host}");
+}
+
+
+/// <summary>
+/// A helper's door scanner, opened from the link the host sent them. No account: the secret in
+/// the link is the permission, and it only lets you check tickets in for that one event.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+[EnableRateLimiting(RateLimitPolicies.Partner)]
+[Route("api/scan/{token}")]
+public sealed class DoorScanController(ScannerService scanner) : ControllerBase
+{
+    [HttpGet]
+    public Task<ScannerSessionResponse> Open([StringLength(64)] string token, CancellationToken ct) => scanner.OpenAsync(token, ct);
+
+    [HttpPost("check-in")]
+    public Task<CheckInResponse> CheckIn([StringLength(64)] string token, CheckInRequest request, CancellationToken ct) =>
+        scanner.CheckInAsync(token, request.Code, ct);
+}
+
+
+/// <summary>A ticket a friend sent: anyone with the link can see it; claiming it needs an account.</summary>
+[ApiController]
+[Route("api/shared-tickets/{token}")]
+[EnableRateLimiting(RateLimitPolicies.Partner)]
+public sealed class SharedTicketsController(TicketService tickets) : ControllerBase
+{
+    [HttpGet]
+    [AllowAnonymous]
+    public Task<SharedTicketResponse> Preview([StringLength(64)] string token, CancellationToken ct) => tickets.PreviewSharedAsync(token, ct);
+
+    [HttpPost("claim")]
+    [Authorize]
+    public Task<TicketResponse> Claim([StringLength(64)] string token, CancellationToken ct) => tickets.ClaimSharedAsync(token, ct);
 }

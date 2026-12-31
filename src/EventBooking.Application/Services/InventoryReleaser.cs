@@ -114,6 +114,40 @@ public sealed class InventoryReleaser(
     }
 
     /// <summary>
+    /// New tickets in a tier (the host raised its capacity): the people waiting for that tier get
+    /// first pick, in order, each with a timed offer. Tiered events only. Must run inside
+    /// IUnitOfWork.InTransactionAsync. Returns how many tickets were offered.
+    /// </summary>
+    /// <param name="newTickets">How many tickets were just added; the database check in TryHoldTierAsync has the final say.</param>
+    public async Task<int> OfferNewStockToWaitlistAsync(Event ev, Guid tierId, int newTickets, CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        if (ev.SeatingMode != SeatingMode.Tiered || !ev.IsOnSale(now))
+            return 0;
+
+        var offered = 0;
+        while (true)
+        {
+            var available = newTickets - offered;
+            if (available <= 0) break;
+
+            var entry = await waitlist.GetNextWaitingAsync(tierId, available, ct);
+            if (entry is null) break;
+            if (!await inventory.TryHoldTierAsync(tierId, entry.Quantity, ct)) break; // someone bought them first
+
+            var expires = now + settings.WaitlistOffer;
+            var offer = Order.ForTiers(ev, entry.UserId, new Dictionary<Guid, int> { [tierId] = entry.Quantity },
+                $"waitlist-{entry.Id:N}", expires, now);
+            offer.LinkToWaitlist(entry.Id);
+            orders.Add(offer);
+            entry.Offer(offer.Id, expires, now);
+            await unitOfWork.CommitAsync(ct);
+            offered += entry.Quantity;
+        }
+        return offered;
+    }
+
+    /// <summary>
     /// Fair resale: offers ONE listed ticket, at face value, to the next person waiting for its tier
     /// (someone who asked for a single ticket). Returns false if nobody suitable is waiting.
     /// Must run inside IUnitOfWork.InTransactionAsync.

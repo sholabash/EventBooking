@@ -1,0 +1,41 @@
+@* A door helper's scanner, opened from the link the host sent them. No account needed:
+   the link only lets them check tickets in for one event. *@
+@page "/scan/{Token}"
+@inject ApiClient Api
+
+<PageTitle>Door scanner · Bash Event</PageTitle>
+<HeadContent><meta name="robots" content="noindex" /></HeadContent>
+
+@if (_session is null)
+{
+    <p class="muted">@(_error ?? "Opening the door scanner…")</p>
+}
+else if (!_session.Works)
+{
+    <div class="empty">
+        <h1>🚪 Door link not working</h1>
+        <p class="muted">@_session.Message</p>
+    </div>
+}
+else
+{
+    <div class="door-banner">
+        <span class="tag">🚪 Door team · @_session.LinkName</span>
+        <p class="muted small">@_session.Venue · @(_session.StartsAtUtc is { } s ? Format.When(s) : "")</p>
+    </div>
+    <DoorScanner Title="@(_session.EventTitle ?? "Check-in")" Subtitle="Scan each ticket's QR code. Green: let them in. Red: don't."
+                 Check="code => Api.DoorCheckInAsync(Token, code)" />
+}
+
+@code {
+    [Parameter] public string Token { get; set; } = "";
+
+    private ScannerSessionResponse? _session;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try { _session = await Api.OpenDoorLinkAsync(Token); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+}

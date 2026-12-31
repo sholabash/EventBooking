@@ -23,6 +23,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<EventPhoto> EventPhotos => Set<EventPhoto>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<ScannerLink> ScannerLinks => Set<ScannerLink>();
+    public DbSet<EventBooking.Domain.Admin.ActivityEntry> ActivityEntries => Set<EventBooking.Domain.Admin.ActivityEntry>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>

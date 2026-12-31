@@ -114,6 +114,15 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
     // ---------- Admin ----------
     private static string Q(string? v) => Uri.EscapeDataString(v ?? "");
 
+    public Task<PagedResult<AdminActivityResponse>> AdminActivityAsync(string? area, string? search, bool importantOnly, int page) =>
+        SendAsync<PagedResult<AdminActivityResponse>>(HttpMethod.Get,
+            $"api/admin/activity?page={page}&important={importantOnly.ToString().ToLowerInvariant()}&area={Uri.EscapeDataString(area ?? "")}&search={Uri.EscapeDataString(search ?? "")}");
+    public Task<UnseenCountResponse> AdminUnseenActivityAsync() => SendAsync<UnseenCountResponse>(HttpMethod.Get, "api/admin/activity/unseen");
+    public async Task AdminMarkActivitySeenAsync()
+    {
+        using var _ = await SendCoreAsync(HttpMethod.Post, "api/admin/activity/seen");
+    }
+
     public Task<AdminOverviewResponse> AdminOverviewAsync() => SendAsync<AdminOverviewResponse>(HttpMethod.Get, "api/admin/overview");
 
     public Task<PagedResult<AdminUserResponse>> AdminUsersAsync(string? search, string? filter, int page) =>
@@ -187,6 +196,21 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
         return "data:image/png;base64," + Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync());
     }
 
+    public Task<TicketResponse> SetTicketNameAsync(Guid ticketId, string? name) =>
+        SendAsync<TicketResponse>(HttpMethod.Put, $"api/tickets/{ticketId}/name", new SetGuestNameRequest { Name = name });
+
+    // ---------- Send a ticket to a friend ----------
+    public Task<TicketShareResponse> ShareTicketAsync(Guid ticketId) =>
+        SendAsync<TicketShareResponse>(HttpMethod.Post, $"api/tickets/{ticketId}/share");
+    public async Task CancelTicketShareAsync(Guid ticketId)
+    {
+        using var _ = await SendCoreAsync(HttpMethod.Delete, $"api/tickets/{ticketId}/share");
+    }
+    public Task<SharedTicketResponse> GetSharedTicketAsync(string token) =>
+        SendAsync<SharedTicketResponse>(HttpMethod.Get, $"api/shared-tickets/{Uri.EscapeDataString(token)}");
+    public Task<TicketResponse> ClaimSharedTicketAsync(string token) =>
+        SendAsync<TicketResponse>(HttpMethod.Post, $"api/shared-tickets/{Uri.EscapeDataString(token)}/claim");
+
     public Task<WalletLinkResponse> GetGoogleWalletLinkAsync(Guid ticketId) =>
         SendAsync<WalletLinkResponse>(HttpMethod.Get, $"api/tickets/{ticketId}/google-wallet");
 
@@ -203,6 +227,8 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
     public Task<List<EventSummaryResponse>> GetMyEventsAsync() => SendAsync<List<EventSummaryResponse>>(HttpMethod.Get, Org);
     public Task<EventResponse> CreateEventAsync(EventDetailsRequest r) => SendAsync<EventResponse>(HttpMethod.Post, Org, r);
     public Task<EventResponse> UpdateEventAsync(Guid id, EventDetailsRequest r) => SendAsync<EventResponse>(HttpMethod.Put, $"{Org}/{id}", r);
+    public Task<EventResponse> SwitchToTicketCountsAsync(Guid id) => SendAsync<EventResponse>(HttpMethod.Post, $"{Org}/{id}/switch-to-ticket-counts");
+    public Task<EventResponse> UpdateTierAsync(Guid id, Guid tierId, UpdateTierRequest r) => SendAsync<EventResponse>(HttpMethod.Put, $"{Org}/{id}/tiers/{tierId}", r);
     public Task<EventResponse> AddTierAsync(Guid id, AddTierRequest r) => SendAsync<EventResponse>(HttpMethod.Post, $"{Org}/{id}/tiers", r);
     public Task<EventResponse> RemoveTierAsync(Guid id, Guid tierId) => SendAsync<EventResponse>(HttpMethod.Delete, $"{Org}/{id}/tiers/{tierId}");
     public Task<SeatMapResponse> AddSeatSectionAsync(Guid id, AddSeatSectionRequest r) => SendAsync<SeatMapResponse>(HttpMethod.Post, $"{Org}/{id}/seat-sections", r);
@@ -217,6 +243,18 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
 
     public Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid id, string? search, int page) =>
         SendAsync<PagedResult<AttendeeResponse>>(HttpMethod.Get, $"{Org}/{id}/attendees?page={page}&pageSize=25&search={Uri.EscapeDataString(search ?? "")}");
+
+    // ---------- Door team ----------
+    public Task<List<ScannerLinkResponse>> GetDoorLinksAsync(Guid eventId) =>
+        SendAsync<List<ScannerLinkResponse>>(HttpMethod.Get, $"{Org}/{eventId}/door-links");
+    public Task<ScannerLinkCreatedResponse> CreateDoorLinkAsync(Guid eventId, string name) =>
+        SendAsync<ScannerLinkCreatedResponse>(HttpMethod.Post, $"{Org}/{eventId}/door-links", new CreateScannerLinkRequest { Name = name });
+    public Task<ScannerLinkResponse> RevokeDoorLinkAsync(Guid eventId, Guid linkId) =>
+        SendAsync<ScannerLinkResponse>(HttpMethod.Delete, $"{Org}/{eventId}/door-links/{linkId}");
+    public Task<ScannerSessionResponse> OpenDoorLinkAsync(string token) =>
+        SendAsync<ScannerSessionResponse>(HttpMethod.Get, $"api/scan/{Uri.EscapeDataString(token)}");
+    public Task<CheckInResponse> DoorCheckInAsync(string token, string code) =>
+        SendAsync<CheckInResponse>(HttpMethod.Post, $"api/scan/{Uri.EscapeDataString(token)}/check-in", new CheckInRequest { Code = code });
 
     public Task<CheckInResponse> CheckInAsync(Guid id, string code) =>
         SendAsync<CheckInResponse>(HttpMethod.Post, $"{Org}/{id}/check-in", new CheckInRequest { Code = code });

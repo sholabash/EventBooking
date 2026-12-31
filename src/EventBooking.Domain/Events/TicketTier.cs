@@ -36,4 +36,6 @@ public sealed class TicketTier
 
     /// <summary>Reserved events: each seat added to this tier adds one to its capacity (draft only).</summary>
     internal void AddSeatCapacity(int seats) => Capacity += seats;
+
+    internal void Rename(string name) => Name = name;
 }

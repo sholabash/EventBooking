@@ -49,6 +49,8 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         b.Property(e => e.City).HasMaxLength(80).IsRequired();
         b.Property(e => e.Currency).HasMaxLength(3).IsRequired();
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.AdmissionType).HasConversion<string>().HasMaxLength(10);
+        b.Ignore(e => e.AdmissionWord);
         b.Property(e => e.SeatingMode).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.Category).HasConversion<string>().HasMaxLength(20); // existing rows default to 'Other' (see migration)
         b.Property(e => e.Version).IsRowVersion(); // xmin
@@ -181,6 +183,9 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         b.HasIndex(t => new { t.EventId, t.Status });  // check-in counts
         b.HasIndex(t => t.HolderUserId);
         b.HasIndex(t => t.OrderId);
+        b.Property(t => t.ShareTokenHash).HasMaxLength(64);
+        b.Property(t => t.GuestName).HasMaxLength(Ticket.MaxGuestNameLength);
+        b.HasIndex(t => t.ShareTokenHash).IsUnique();   // find a ticket from its share link
 
         b.HasOne<Order>().WithMany().HasForeignKey(t => t.OrderId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Event>().WithMany().HasForeignKey(t => t.EventId).OnDelete(DeleteBehavior.Restrict);
@@ -261,6 +266,37 @@ internal sealed class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         b.Ignore(k => k.IsActive);
         b.HasIndex(k => k.KeyHash).IsUnique();
         b.HasIndex(k => k.OrganizerId);
+    }
+}
+
+internal sealed class ActivityEntryConfiguration : IEntityTypeConfiguration<EventBooking.Domain.Admin.ActivityEntry>
+{
+    public void Configure(EntityTypeBuilder<EventBooking.Domain.Admin.ActivityEntry> b)
+    {
+        b.ToTable("activity");
+        b.HasKey(a => a.Id);
+        b.Property(a => a.Id).ValueGeneratedNever();
+        b.Property(a => a.Area).HasConversion<string>().HasMaxLength(12);
+        b.Property(a => a.Action).HasMaxLength(40).IsRequired();
+        b.Property(a => a.Summary).HasMaxLength(EventBooking.Domain.Admin.ActivityEntry.MaxSummaryLength).IsRequired();
+        b.HasIndex(a => a.AtUtc);
+        b.HasIndex(a => a.EventId);
+        b.HasIndex(a => a.ActorUserId);
+    }
+}
+
+internal sealed class ScannerLinkConfiguration : IEntityTypeConfiguration<ScannerLink>
+{
+    public void Configure(EntityTypeBuilder<ScannerLink> b)
+    {
+        b.ToTable("scanner_links");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.Id).ValueGeneratedNever();
+        b.Property(l => l.Name).HasMaxLength(40).IsRequired();
+        b.Property(l => l.TokenHash).HasMaxLength(64).IsRequired();
+        b.Ignore(l => l.IsActive);
+        b.HasIndex(l => l.TokenHash).IsUnique();
+        b.HasIndex(l => l.EventId);
     }
 }
 

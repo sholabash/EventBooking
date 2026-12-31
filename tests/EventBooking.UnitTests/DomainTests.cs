@@ -45,10 +45,48 @@ public class DomainTests
         Assert.Throws<DomainException>(() => NewEvent().Publish(Now));
 
     [Fact]
-    public void Tiers_CantChange_AfterPublishing()
+    public void LiveEvents_CanGetANewTier_ButNotLoseOne()
     {
-        var ev = PublishedTiered(out _, out _);
+        var ev = PublishedTiered(out var regular, out _);
+        var late = ev.AddTier("Late entry", 15_000m, 50);
+        Assert.Contains(late, ev.Tiers);
+        Assert.Throws<DomainException>(() => ev.RemoveTier(regular.Id)); // people may have bought it
+    }
+
+    [Fact]
+    public void Publishing_NamesTheTierThatHasNoSeats()
+    {
+        var ev = Event.Create(Guid.NewGuid(), "Gala", "", "Hall", "Lagos", Start, Start.AddHours(4), SeatingMode.Reserved, Now);
+        ev.AddTier("REGULAR", 5_000m, 0);
+        var error = Assert.Throws<DomainException>(() => ev.Publish(Now));
+        Assert.Contains("REGULAR", error.Message);
+    }
+
+    [Fact]
+    public void DraftSeatMapEvents_CanSwitchToTicketCounts()
+    {
+        var ev = Event.Create(Guid.NewGuid(), "Party", "", "Club", "Lagos", Start, Start.AddHours(4), SeatingMode.Reserved, Now);
+        ev.SwitchToTicketCounts();
+        Assert.Equal(SeatingMode.Tiered, ev.SeatingMode);
+        Assert.Throws<DomainException>(() => ev.SwitchToTicketCounts()); // already counts
+    }
+
+    [Fact]
+    public void Tiers_CanBeRenamed_ButNotToADuplicate()
+    {
+        var ev = PublishedTiered(out var regular, out _);
+        ev.RenameTier(regular.Id, "Early bird");
+        Assert.Equal("Early bird", regular.Name);
+        Assert.Throws<DomainException>(() => ev.RenameTier(regular.Id, "vip"));
+    }
+
+    [Fact]
+    public void CancelledEvents_CantBeChanged()
+    {
+        var ev = PublishedTiered(out var regular, out _);
+        ev.Cancel();
         Assert.Throws<DomainException>(() => ev.AddTier("Late", 1m, 5));
+        Assert.Throws<DomainException>(() => ev.RenameTier(regular.Id, "Other"));
     }
 
     [Fact]

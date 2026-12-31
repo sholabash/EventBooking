@@ -32,6 +32,7 @@
         <div class="user">
             @if (Auth.IsLoggedIn)
             {
+                <AdminBell />
                 <span class="avatar">@Initials</span>
                 <span class="user-name">@Auth.FirstName</span>
                 <button class="btn btn-ghost-light" @onclick="LogoutAsync">Log out</button>

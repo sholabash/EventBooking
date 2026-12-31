@@ -37,6 +37,54 @@ public sealed class Event
 
     public void SetFeatured(bool featured) => IsFeatured = featured;
 
+    /// <summary>
+    /// "Named tickets only": every ticket must carry a guest name, names can't be changed in the
+    /// last 24 hours, and the door is told to check ID. Helps keep touts out.
+    /// </summary>
+    public bool RequireNamedTickets { get; private set; }
+
+    /// <summary>Ticket, Pass or Invite: the word used for this event everywhere.</summary>
+    public AdmissionType AdmissionType { get; private set; } = AdmissionType.Ticket;
+
+    /// <summary>
+    /// Invite-only: not on the home page, in search, landing pages or Google. Anyone with the
+    /// event's link can still open it and get a pass.
+    /// </summary>
+    public bool IsPrivate { get; private set; }
+
+    public void SetAdmissionType(AdmissionType type)
+    {
+        if (!Enum.IsDefined(type))
+            throw new DomainException("Choose tickets, passes or invites.");
+        AdmissionType = type;
+    }
+
+    public void SetPrivate(bool isPrivate)
+    {
+        if (Status == EventStatus.Cancelled)
+            throw new DomainException("A cancelled event can't be changed.");
+        IsPrivate = isPrivate;
+    }
+
+    /// <summary>"ticket", "pass" or "invite" (lower case, singular).</summary>
+    public string AdmissionWord => AdmissionType switch
+    {
+        AdmissionType.Pass => "pass",
+        AdmissionType.Invite => "invite",
+        _ => "ticket"
+    };
+    public static readonly TimeSpan NameChangeCutoff = TimeSpan.FromHours(24);
+
+    public void SetRequireNamedTickets(bool required)
+    {
+        if (Status == EventStatus.Cancelled)
+            throw new DomainException("A cancelled event can't be changed.");
+        RequireNamedTickets = required;
+    }
+
+    /// <summary>After this, a name already on a ticket can't be changed (an empty one can still be filled in).</summary>
+    public DateTime NamesLockAtUtc => RequireNamedTickets ? StartsAtUtc - NameChangeCutoff : StartsAtUtc;
+
     /// <summary>"What to expect": one highlight per line (line-up, dress code, parking...).</summary>
     public string WhatToExpect { get; private set; } = string.Empty;
     public EventStatus Status { get; private set; }
@@ -111,7 +159,12 @@ public sealed class Event
     /// </summary>
     public TicketTier AddTier(string name, decimal price, int capacity)
     {
-        EnsureDraft();
+        // A live (published) event can get a new tier - "Late entry", "VIP table" - but only
+        // with ticket counts; seat-map tiers need their seats laid out before publishing.
+        if (Status == EventStatus.Cancelled)
+            throw new DomainException("A cancelled event can't be changed.");
+        if (Status == EventStatus.Published && SeatingMode == SeatingMode.Reserved)
+            throw new DomainException("Seat-map events get their tiers before publishing.");
         name = name?.Trim() ?? "";
         if (name.Length is < 1 or > 40)
             throw new DomainException("Tier name must be 1-40 characters.");
@@ -128,6 +181,32 @@ public sealed class Event
         var tier = new TicketTier(Id, name, price, SeatingMode == SeatingMode.Tiered ? capacity : 0, _tiers.Count);
         _tiers.Add(tier);
         return tier;
+    }
+
+    /// <summary>
+    /// Draft only: drop the seat map and sell plain ticket counts instead (parties, standing gigs).
+    /// Tiers keep their seat count as their number of tickets; the caller deletes the seats.
+    /// </summary>
+    public void SwitchToTicketCounts()
+    {
+        EnsureDraft();
+        if (SeatingMode != SeatingMode.Reserved)
+            throw new DomainException("This event already uses ticket counts.");
+        SeatingMode = SeatingMode.Tiered;
+    }
+
+    /// <summary>Renames a tier. Safe at any time: buyers' tickets keep the name they bought.</summary>
+    public void RenameTier(Guid tierId, string name)
+    {
+        if (Status == EventStatus.Cancelled)
+            throw new DomainException("A cancelled event can't be changed.");
+        name = name?.Trim() ?? "";
+        if (name.Length is < 1 or > 40)
+            throw new DomainException("Tier name must be 1-40 characters.");
+        var tier = _tiers.FirstOrDefault(t => t.Id == tierId) ?? throw new DomainException("That tier doesn't exist.");
+        if (_tiers.Any(t => t.Id != tierId && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)))
+            throw new DomainException($"There is already a tier called '{name}'.");
+        tier.Rename(name);
     }
 
     public void RemoveTier(Guid tierId)
@@ -148,10 +227,14 @@ public sealed class Event
         EnsureDraft();
         if (_tiers.Count == 0)
             throw new DomainException("Add at least one ticket tier before publishing.");
-        if (_tiers.Any(t => t.Capacity == 0))
+        var empty = _tiers.Where(t => t.Capacity == 0).Select(t => t.Name).ToList();
+        if (empty.Count > 0)
+        {
+            var names = string.Join(", ", empty);
             throw new DomainException(SeatingMode == SeatingMode.Reserved
-                ? "Every tier needs seats before publishing."
-                : "Every tier needs a capacity before publishing.");
+                ? $"{names} {(empty.Count == 1 ? "has" : "have")} no seats yet. Add rows for {(empty.Count == 1 ? "it" : "them")} in the seat map, or remove {(empty.Count == 1 ? "that tier" : "those tiers")}."
+                : $"{names} {(empty.Count == 1 ? "needs" : "need")} a number of tickets before publishing.");
+        }
         if (StartsAtUtc <= nowUtc)
             throw new DomainException("The event has already started.");
 
@@ -181,6 +264,9 @@ public sealed class Event
         next.Category = previous.Category;
         next.WhatToExpect = previous.WhatToExpect;
         next.Currency = previous.Currency;
+        next.RequireNamedTickets = previous.RequireNamedTickets;
+        next.AdmissionType = previous.AdmissionType;
+        next.IsPrivate = previous.IsPrivate;
 
         foreach (var tier in previous.Tiers.OrderBy(t => t.SortOrder))
             next.AddTier(tier.Name, tier.Price, previous.SeatingMode == SeatingMode.Tiered ? tier.Capacity : 0);

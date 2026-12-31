@@ -24,6 +24,11 @@ public sealed class User
 
     /// <summary>Set by an admin: a suspended user can't log in.</summary>
     public DateTime? SuspendedAtUtc { get; private set; }
+
+    /// <summary>Admins: when they last opened the activity feed (for the bell's count).</summary>
+    public DateTime? ActivitySeenAtUtc { get; private set; }
+
+    public void MarkActivitySeen(DateTime nowUtc) => ActivitySeenAtUtc = nowUtc;
     public bool IsSuspended => SuspendedAtUtc is not null;
 
     /// <summary>False for accounts made with "Sign in with Google" that never set a password.</summary>

@@ -1,0 +1,58 @@
+@* Admins only: a bell with the number of new activity lines since they last opened the feed. *@
+@implements IDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+@if (Auth.IsAdmin)
+{
+    <a class="admin-bell" href="admin/activity" title="@(_count == 0 ? "No new activity" : $"{_count} new changes on Bash Event")"
+       aria-label="@($"Activity: {_count} new")">
+        <span aria-hidden="true">🔔</span>
+        @if (_count > 0) { <span class="admin-bell-count">@(_count >= 99 ? "99+" : _count.ToString())</span> }
+    </a>
+}
+
+@code {
+    private int _count;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        AdminActivity.Seen += OnSeen;
+        await RefreshAsync();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(60)); // check for new activity every minute
+        _ = LoopAsync(_cts.Token);
+    }
+
+    private async Task LoopAsync(CancellationToken ct)
+    {
+        try { while (await _timer!.WaitForNextTickAsync(ct)) await InvokeAsync(RefreshAsync); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (!Auth.IsAdmin) return;
+        try
+        {
+            _count = (await Api.AdminUnseenActivityAsync()).Count;
+            StateHasChanged();
+        }
+        catch (ApiException) { /* try again next minute */ }
+    }
+
+    private void OnSeen() => InvokeAsync(() => { _count = 0; StateHasChanged(); });
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => _ = InvokeAsync(RefreshAsync);
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        AdminActivity.Seen -= OnSeen;
+        _cts.Cancel();
+        _timer?.Dispose();
+        _cts.Dispose();
+    }
+}

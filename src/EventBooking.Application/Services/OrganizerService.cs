@@ -17,7 +17,11 @@ public sealed class OrganizerService(
     IWaitlistRepository waitlist,
     IUserRepository users,
     IDashboardQueries dashboard,
+    IInventory inventory,
+    IEmailSender email,
+    IActivityLog activity,
     InventoryReleaser releaser,
+    ScannerService scanner,
     OrderService orderService,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
@@ -36,20 +40,148 @@ public sealed class OrganizerService(
             AsUtc(request.StartsAtUtc), AsUtc(request.EndsAtUtc), mode, Now);
         ev.SetCategory(ParseCategory(request.Category));
         ev.SetWhatToExpect(request.WhatToExpect);
+        if (request.RequireNamedTickets is { } named) ev.SetRequireNamedTickets(named);
+        if (request.AdmissionType is { } admission)
+            ev.SetAdmissionType(Enum.TryParse<AdmissionType>(admission, ignoreCase: true, out var admissionType) ? admissionType
+                : throw new DomainException("Choose tickets, passes or invites."));
+        if (request.IsPrivate is { } isPrivate) ev.SetPrivate(isPrivate);
 
         events.Add(ev);
         await unitOfWork.CommitAsync(ct);
         return ev.ToResponse(Now);
     }
 
+    /// <summary>
+    /// Edit an event - also after it's on sale (things change: a new venue, a later start).
+    /// If the date, time or place of a published event changes, every ticket holder gets an email.
+    /// </summary>
     public async Task<EventResponse> UpdateAsync(Guid eventId, EventDetailsRequest request, CancellationToken ct)
     {
         var ev = await GetOwnedAsync(eventId, ct);
+        var before = (ev.StartsAtUtc, ev.EndsAtUtc, ev.Venue, ev.City);
+
         ev.UpdateDetails(request.Title, request.Description, request.Venue, request.City,
             AsUtc(request.StartsAtUtc), AsUtc(request.EndsAtUtc), Now);
         ev.SetCategory(ParseCategory(request.Category));
         ev.SetWhatToExpect(request.WhatToExpect);
+        if (request.RequireNamedTickets is { } named) ev.SetRequireNamedTickets(named);
+        if (request.AdmissionType is { } admission)
+            ev.SetAdmissionType(Enum.TryParse<AdmissionType>(admission, ignoreCase: true, out var admissionType) ? admissionType
+                : throw new DomainException("Choose tickets, passes or invites."));
+        if (request.IsPrivate is { } isPrivate) ev.SetPrivate(isPrivate);
         await unitOfWork.CommitAsync(ct);
+
+        var moved = before != (ev.StartsAtUtc, ev.EndsAtUtc, ev.Venue, ev.City);
+        if (moved && ev.Status == EventStatus.Published)
+            await TellHoldersAboutChangeAsync(ev, before.StartsAtUtc, before.Venue, before.City, ct);
+
+        return ev.ToResponse(Now);
+    }
+
+    /// <summary>
+    /// Change a tier while the event is live: rename it any time; change its price only before
+    /// anyone buys (everyone in a tier pays the same); change how many tickets it has, but never
+    /// below what's already sold or being paid for. Extra tickets go to the waitlist first.
+    /// </summary>
+    public async Task<EventResponse> UpdateTierAsync(Guid eventId, Guid tierId, UpdateTierRequest request, CancellationToken ct)
+    {
+        var ev = await GetOwnedAsync(eventId, ct);
+        if (ev.Status == EventStatus.Cancelled)
+            throw new DomainException("A cancelled event can't be changed.");
+        var tier = ev.Tiers.FirstOrDefault(t => t.Id == tierId) ?? throw new NotFoundException("Tier", tierId);
+
+        if (request.Name is { } name && name.Trim() != tier.Name)
+        {
+            ev.RenameTier(tierId, name);
+            await unitOfWork.CommitAsync(ct);
+        }
+
+        if (request.Price is { } price && price != tier.Price)
+        {
+            Money.EnsureValidPrice(price);
+            if (!await inventory.TrySetTierPriceAsync(tierId, price, ct))
+                throw new DomainException($"People have already bought or are paying for {tier.Name} tickets, so its price can't change. " +
+                                          "Add a new tier instead, e.g. \"Late entry\" at the new price.");
+        }
+
+        var added = 0;
+        if (request.Capacity is { } capacity && capacity != tier.Capacity)
+        {
+            if (ev.SeatingMode == SeatingMode.Reserved)
+                throw new DomainException("In a seat-map event, a tier's size comes from its seats.");
+            if (!await inventory.TrySetTierCapacityAsync(tierId, capacity, ct))
+                throw new DomainException($"{tier.Sold + tier.Held:N0} {tier.Name} tickets are already sold or being paid for, " +
+                                          "so it can't have fewer than that.");
+            added = capacity - tier.Capacity;
+        }
+
+        // Price and size were changed straight in SQL (safe while people are buying), so the
+        // automatic activity feed can't see them: add those lines here.
+        var lines = new List<string>();
+        if (request.Price is { } newPrice && newPrice != tier.Price)
+            lines.Add($"{tier.Name}: price {(tier.Price == 0 ? "free" : $"₦{tier.Price:N0}")} → {(newPrice == 0 ? "free" : $"₦{newPrice:N0}")}");
+        if (added != 0)
+            lines.Add($"{tier.Name}: {tier.Capacity:N0} → {tier.Capacity + added:N0} places");
+        foreach (var line in lines)
+            activity.Add(Domain.Admin.ActivityEntry.Create(Domain.Admin.ActivityArea.Event, "tier.changed", line,
+                currentUser.UserId, ev.Id, important: line.Contains("price"), Now));
+        if (lines.Count > 0)
+            await unitOfWork.CommitAsync(ct);
+
+        // The counters were changed straight in the database: read the event again.
+        unitOfWork.Clear();
+        ev = await GetOwnedAsync(eventId, ct);
+
+        if (added > 0 && ev.Status == EventStatus.Published)
+        {
+            var fresh = ev;
+            await unitOfWork.InTransactionAsync(() => releaser.OfferNewStockToWaitlistAsync(fresh, tierId, added, ct), ct);
+            unitOfWork.Clear();
+            ev = await GetOwnedAsync(eventId, ct);
+        }
+
+        return ev.ToResponse(Now);
+    }
+
+    private async Task TellHoldersAboutChangeAsync(Event ev, DateTime oldStartUtc, string oldVenue, string oldCity, CancellationToken ct)
+    {
+        var lagos = TimeSpan.FromHours(1);
+        string When(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToOffset(lagos)
+            .ToString("dddd d MMMM yyyy, h:mm tt", System.Globalization.CultureInfo.GetCultureInfo("en-GB"));
+
+        var changes = new List<string>();
+        if (ev.StartsAtUtc != oldStartUtc) changes.Add($"New time: {When(ev.StartsAtUtc)} (was {When(oldStartUtc)})");
+        if (ev.Venue != oldVenue || ev.City != oldCity) changes.Add($"New place: {ev.Venue}, {ev.City} (was {oldVenue}, {oldCity})");
+        if (changes.Count == 0) changes.Add($"Updated time: {When(ev.StartsAtUtc)} to {When(ev.EndsAtUtc)}");
+
+        var subject = $"{ev.Title} has changed";
+        var text = $"Hi,\n\nThe host of {ev.Title} has changed the event details:\n\n" +
+                   string.Join("\n", changes.Select(c => "- " + c)) +
+                   "\n\nYour ticket still works - nothing to do if you can still go. " +
+                   "If you can't, open My tickets on Bash Event to request a refund or resell it at face value.\n\nBash Event";
+        var html = $"<p>Hi,</p><p>The host of <strong>{System.Net.WebUtility.HtmlEncode(ev.Title)}</strong> has changed the event details:</p><ul>" +
+                   string.Concat(changes.Select(c => $"<li>{System.Net.WebUtility.HtmlEncode(c)}</li>")) +
+                   "</ul><p>Your ticket still works - nothing to do if you can still go. If you can't, open <strong>My tickets</strong> " +
+                   "on Bash Event to request a refund or resell it at face value.</p><p>Bash Event</p>";
+
+        foreach (var holder in await dashboard.GetTicketHolderContactsAsync(ev.Id, ct))
+        {
+            try { await email.SendAsync(holder.Email, subject, text, html, ct); }
+            catch (Exception) when (!ct.IsCancellationRequested) { /* one bad address mustn't block the rest */ }
+        }
+    }
+
+    /// <summary>Draft seat-map event -> plain ticket counts. Seats are deleted; each tier keeps its seat count as tickets.</summary>
+    public async Task<EventResponse> SwitchToTicketCountsAsync(Guid eventId, CancellationToken ct)
+    {
+        var ev = await GetOwnedAsync(eventId, ct);
+        ev.SwitchToTicketCounts();
+        await unitOfWork.InTransactionAsync(async () =>
+        {
+            await events.DeleteSeatsAsync(ev.Id, ct);
+            await unitOfWork.CommitAsync(ct);
+            return true;
+        }, ct);
         return ev.ToResponse(Now);
     }
 
@@ -202,27 +334,7 @@ public sealed class OrganizerService(
         var ev = await GetOwnedAsync(eventId, ct);
         if (ev.Status != EventStatus.Published)
             return new CheckInResponse(false, "This event is not published.", null, null, null);
-
-        code = code.Trim().ToUpperInvariant();
-        var admitted = await tickets.TryCheckInAsync(eventId, code, currentUser.UserId, Now, ct);
-        var ticket = await tickets.GetByCodeAsync(eventId, code, ct);
-
-        if (ticket is null)
-            return new CheckInResponse(false, "No ticket with this code for this event.", null, null, null);
-
-        var holder = (await users.GetByIdAsync(ticket.HolderUserId, ct))?.FullName;
-
-        if (admitted)
-            return new CheckInResponse(true, "Admitted. Enjoy the event!", ticket.TierName, ticket.SeatLabel, holder);
-
-        var message = ticket.Status switch
-        {
-            TicketStatus.CheckedIn => $"Already used at {ticket.CheckedInAtUtc:HH:mm} UTC.",
-            TicketStatus.Void => "This ticket was refunded, resold or cancelled.",
-            TicketStatus.Listed => "This ticket is listed for resale - the holder must unlist it first.",
-            _ => "Ticket could not be checked in. Please try again."
-        };
-        return new CheckInResponse(false, message, ticket.TierName, ticket.SeatLabel, holder);
+        return await scanner.AdmitAsync(ev, code, currentUser.UserId, firstNameOnly: false, ct);
     }
 
     // ---------------- Helpers ----------------

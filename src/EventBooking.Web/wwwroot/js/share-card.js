@@ -166,3 +166,20 @@ window.bashShareCard = (() => {
 
   return { share };
 })();
+
+
+// "Share link": the phone's share menu (WhatsApp, Instagram, SMS...). Returns
+// "shared" | "cancelled" | "copied" (no share menu: link copied) | "blocked" (needs a fresh tap) | "failed".
+window.bashShareLink = async ({ title, text, url }) => {
+  if (navigator.share) {
+    try { await navigator.share({ title, text, url }); return "shared"; }
+    catch (e) {
+      if (e?.name === "AbortError") return "cancelled";
+      if (e?.name !== "NotAllowedError") return "failed";
+      // NotAllowedError: the menu opened too long after the tap (iPhone Safari is strict).
+      return "blocked";
+    }
+  }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); return "copied"; }
+  catch { return "failed"; }
+};

@@ -197,6 +197,49 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
 
     // ---------------- Moderation ----------------
 
+    // ---------------- Activity feed ----------------
+
+    public async Task<PagedResult<AdminActivityResponse>> GetActivityAsync(string? area, string? search, bool importantOnly,
+        int page, int pageSize, CancellationToken ct)
+    {
+        var query =
+            from a in db.ActivityEntries.AsNoTracking()
+            join u in db.Users.AsNoTracking() on a.ActorUserId equals u.Id into actors
+            from u in actors.DefaultIfEmpty()
+            join e in db.Events.AsNoTracking() on a.EventId equals e.Id into evs
+            from e in evs.DefaultIfEmpty()
+            select new { a, ActorName = u == null ? null : u.FullName, ActorEmail = u == null ? null : u.Email, EventTitle = e == null ? null : e.Title };
+
+        if (area is not null && Enum.TryParse<EventBooking.Domain.Admin.ActivityArea>(area, ignoreCase: true, out var ar))
+            query = query.Where(x => x.a.Area == ar);
+        if (importantOnly)
+            query = query.Where(x => x.a.Important);
+        if (search is not null)
+        {
+            var pattern = Like.Contains(search);
+            query = query.Where(x => EF.Functions.ILike(x.a.Summary, pattern, Like.Escape)
+                                     || (x.ActorName != null && EF.Functions.ILike(x.ActorName, pattern, Like.Escape))
+                                     || (x.ActorEmail != null && EF.Functions.ILike(x.ActorEmail, pattern, Like.Escape))
+                                     || (x.EventTitle != null && EF.Functions.ILike(x.EventTitle, pattern, Like.Escape)));
+        }
+
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(x => x.a.AtUtc).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new PagedResult<AdminActivityResponse>(rows.Select(x => new AdminActivityResponse(
+            x.a.Id, x.a.AtUtc, x.a.Area.ToString(), x.a.Action, x.a.Summary, x.a.Important,
+            x.a.ActorUserId, x.ActorName, x.ActorEmail, x.a.EventId, x.EventTitle)).ToList(), page, pageSize, total);
+    }
+
+    public async Task<int> CountUnseenActivityAsync(Guid adminId, DateTime? seenAtUtc, CancellationToken ct)
+    {
+        var since = seenAtUtc ?? DateTime.UtcNow.AddDays(-7); // first time: the last week
+        return await db.ActivityEntries.Where(a => a.AtUtc > since && a.ActorUserId != adminId).Take(100).CountAsync(ct) switch
+        {
+            > 99 => 99,
+            var n => n
+        };
+    }
+
     public async Task<PagedResult<AdminMessageResponse>> GetMessagesAsync(string? search, int page, int pageSize, CancellationToken ct)
     {
         var query =

@@ -63,6 +63,9 @@ public sealed class SeoService(
             return null;
 
         var url = $"{web}/{EventSlug.Path(ev.Id, ev.Title, ev.City, ev.StartsAtUtc)}";
+        if (ev.IsPrivate) // invite-only: a link preview for WhatsApp, but nothing for search engines
+            return new SeoPageResponse($"{ev.Title} | Bash Event", $"You're invited: {ev.Title}, {Local(ev.StartsAtUtc).ToString("d MMM yyyy", En)}.",
+                url, null, null, "", NoIndex: true);
         var photos = await community.GetPhotoIdsAsync(ev.Id, ct);
         var image = photos.Count > 0 ? $"{api}/api/events/{ev.Id}/photos/{photos[0]}" : null;
         var when = Local(ev.StartsAtUtc).ToString("ddd d MMM yyyy, h:mm tt", En);

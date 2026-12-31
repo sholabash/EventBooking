@@ -39,6 +39,19 @@ public sealed class Ticket
     public DateTime? SellerPayoutStartedAtUtc { get; private set; }
     public DateTime? SellerPaidOutAtUtc { get; private set; }
 
+    // ---- Name on the ticket ----
+    public const int MaxGuestNameLength = 60;
+    /// <summary>Who will use this ticket, e.g. "Tunde Bakare". Shown at the door (and on Wallet passes).</summary>
+    public string? GuestName { get; private set; }
+
+    // ---- Send to a friend ----
+    /// <summary>SHA-256 of the secret in the share link, while a link is open. Only one link per ticket.</summary>
+    public string? ShareTokenHash { get; private set; }
+    public DateTime? ShareStartedAtUtc { get; private set; }
+    /// <summary>Who sent this ticket to the current holder (null if they bought it).</summary>
+    public Guid? ReceivedFromUserId { get; private set; }
+    public DateTime? ReceivedAtUtc { get; private set; }
+
     public uint Version { get; private set; }
 
     private Ticket() { } // for EF Core
@@ -102,6 +115,7 @@ public sealed class Ticket
     {
         if (Status != TicketStatus.Valid)
             throw new DomainException("Only an unused ticket can be listed for resale.");
+        CloseShareLink(); // a listed ticket can't also be sent to a friend
         Status = TicketStatus.Listed;
         ListedAtUtc = nowUtc;
     }
@@ -140,6 +154,104 @@ public sealed class Ticket
         Status = TicketStatus.Void;
         ResoldAtUtc = nowUtc;
     }
+
+    // ------------------------------------------------------------------
+    // Send to a friend: free hand-over to someone else's account
+    // ------------------------------------------------------------------
+
+    public const int ShareTokenLength = 26;
+
+    /// <summary>
+    /// Makes a share link for this ticket. Opening a new link closes any older one.
+    /// Returns the secret for the link (shown once; only its hash is stored).
+    /// </summary>
+    public string OpenShareLink(Guid byUserId, DateTime eventStartsUtc, DateTime nowUtc)
+    {
+        if (byUserId != HolderUserId)
+            throw new DomainException("Only the ticket's holder can send it.");
+        if (Status != TicketStatus.Valid)
+            throw new DomainException(Status == TicketStatus.Listed
+                ? "This ticket is listed for resale. Unlist it first."
+                : "Only an unused ticket can be sent to a friend.");
+        if (eventStartsUtc <= nowUtc)
+            throw new DomainException("The event has started, so tickets can't be sent any more.");
+
+        const string alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
+        var chars = new char[ShareTokenLength];
+        for (var i = 0; i < chars.Length; i++)
+            chars[i] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
+        var token = new string(chars);
+
+        ShareTokenHash = HashShareToken(token);
+        ShareStartedAtUtc = nowUtc;
+        return token;
+    }
+
+    public void CloseShareLink()
+    {
+        ShareTokenHash = null;
+        ShareStartedAtUtc = null;
+    }
+
+    /// <summary>
+    /// The friend accepted: the ticket moves to their account with a NEW code, so the old QR
+    /// (screenshots, forwards) stops working. They can send it on again the same way.
+    /// </summary>
+    public void HandOver(Guid toUserId, string? toName, DateTime eventStartsUtc, DateTime nowUtc)
+    {
+        if (ShareTokenHash is null)
+            throw new DomainException("This share link was cancelled.");
+        if (Status != TicketStatus.Valid)
+            throw new DomainException("This ticket can't be claimed any more (used, refunded or listed for resale).");
+        if (eventStartsUtc <= nowUtc)
+            throw new DomainException("The event has started, so this ticket can't change hands any more.");
+        if (toUserId == HolderUserId)
+            throw new DomainException("This is already your ticket.");
+
+        ReceivedFromUserId = HolderUserId;
+        ReceivedAtUtc = nowUtc;
+        HolderUserId = toUserId;
+        Code = NewCode();
+        GuestName = CleanName(toName); // the new holder's own name; they can change it
+        CloseShareLink();
+    }
+
+    // ------------------------------------------------------------------
+    // Name on the ticket
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Sets (or clears, with an empty name) who will use this ticket. Only the holder, only before
+    /// the event. After <paramref name="namesLockAtUtc"/> a name that's already there can't change,
+    /// but an empty ticket can still get one.
+    /// </summary>
+    public void SetGuestName(Guid byUserId, string? name, DateTime namesLockAtUtc, DateTime eventStartsUtc, DateTime nowUtc)
+    {
+        if (byUserId != HolderUserId)
+            throw new DomainException("Only the ticket's holder can name it.");
+        if (Status is TicketStatus.Void or TicketStatus.CheckedIn)
+            throw new DomainException("This ticket can't be changed any more.");
+        if (eventStartsUtc <= nowUtc)
+            throw new DomainException("The event has started, so names can't be changed.");
+
+        var clean = CleanName(name);
+        if (clean is not null && clean.Length < 2)
+            throw new DomainException("Enter the guest's name (at least 2 letters).");
+        if (GuestName is not null && nowUtc >= namesLockAtUtc && clean != GuestName)
+            throw new DomainException("Names on tickets for this event are locked in the last 24 hours before it starts.");
+
+        GuestName = clean;
+    }
+
+    private static string? CleanName(string? name)
+    {
+        var clean = string.Join(' ', (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (clean.Length > MaxGuestNameLength) clean = clean[..MaxGuestNameLength].TrimEnd();
+        return clean.Length == 0 ? null : clean;
+    }
+
+    public static string HashShareToken(string token) =>
+        Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token?.Trim().ToLowerInvariant() ?? "")));
 
     public void StartSellerPayout(DateTime nowUtc)
     {

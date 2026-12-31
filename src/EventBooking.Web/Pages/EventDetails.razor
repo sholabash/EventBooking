@@ -11,6 +11,7 @@
 {
     <HeadContent>
         <meta name="description" content="@($"{_event.Title} at {_event.Venue}, {_event.City}. Buy for your squad and split the payment on Bash Event.")" />
+        @if (_event.IsPrivate) { <meta name="robots" content="noindex" /> }
     </HeadContent>
 }
 
@@ -27,6 +28,8 @@ else
         <div>
             <span class="tag">@Categories.Of(_event.Category).Emoji @Categories.Of(_event.Category).Label</span>
             <span class="tag">@(_event.SeatingMode == "Reserved" ? "Reserved seating" : "General admission")</span>
+            @if (_event.RequireNamedTickets) { <span class="tag" title="Each one carries a guest name and the door checks ID">🪪 Named @Admission.Word(_event.AdmissionType, true): bring ID</span> }
+            @if (_event.IsPrivate) { <span class="tag">🔒 Private · invite-only</span> }
             @if (_event.Status != "Published") { <span class="tag tag-sold">@_event.Status</span> }
             <h1>@_event.Title</h1>
             <p class="event-meta">📅 @Format.When(_event.StartsAtUtc)</p>
@@ -72,11 +75,11 @@ else
         </div>
 
         <div class="card buy-card">
-            <h2>Tickets</h2>
+            <h2>@Admission.Title(_event.AdmissionType, true)</h2>
 
             @if (!_event.OnSale)
             {
-                <p class="muted">Tickets are not on sale.</p>
+                <p class="muted">@Admission.Title(_event.AdmissionType, true) are not available.</p>
             }
             else if (_event.SeatingMode == "Tiered")
             {
@@ -167,11 +170,11 @@ else
             {
                 <div class="buy-total">
                     <div>
-                        <div class="muted small">@TotalTickets ticket(s)</div>
+                        <div class="muted small">@TotalTickets @Admission.Word(_event.AdmissionType, TotalTickets != 1)</div>
                         <div class="total">@Format.Money(Total, _event.Currency)</div>
                     </div>
                     <button class="btn btn-accent" disabled="@(_busy || TotalTickets == 0)" @onclick="CheckoutAsync">
-                        @(_busy ? "Holding…" : _splitWithFriends && CanSplit ? "Get tickets & split" : "Get tickets")
+                        @(_busy ? "Holding…" : _splitWithFriends && CanSplit ? $"Get {Admission.Word(_event.AdmissionType, true)} & split" : $"Get {Admission.Word(_event.AdmissionType, true)}")
                     </button>
                 </div>
                 @if (CanSplit)

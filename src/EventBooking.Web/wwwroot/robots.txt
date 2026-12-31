@@ -8,5 +8,7 @@ Disallow: /waitlist
 Disallow: /login
 Disallow: /reset-password
 Disallow: /payment/
+Disallow: /scan/
+Disallow: /t/
 
 Sitemap: https://bash-event.netlify.app/sitemap.xml

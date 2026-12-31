@@ -226,7 +226,7 @@ public sealed class PartnerService(
     {
         var now = time.GetUtcNow().UtcDateTime;
         return (await events.GetByOrganizerAsync(organizerId, ct))
-            .Where(e => e.Status == nameof(EventStatus.Published) && e.StartsAtUtc > now)
+            .Where(e => e.Status == nameof(EventStatus.Published) && e.StartsAtUtc > now && !e.IsPrivate)
             .OrderBy(e => e.StartsAtUtc)
             .ToList();
     }

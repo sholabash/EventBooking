@@ -19,6 +19,18 @@ internal sealed class Inventory(AppDbContext db) : IInventory
             .Where(t => t.Id == tierId && t.Capacity - t.Sold - t.Held >= quantity)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Held, t => t.Held + quantity), ct) == 1;
 
+    // UPDATE ticket_tiers SET "Capacity" = @c WHERE "Id" = @id AND "Sold" + "Held" <= @c
+    public async Task<bool> TrySetTierCapacityAsync(Guid tierId, int capacity, CancellationToken ct) =>
+        await db.TicketTiers
+            .Where(t => t.Id == tierId && t.Sold + t.Held <= capacity)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Capacity, capacity), ct) == 1;
+
+    // Price changes only before anyone has bought or is paying: everyone in a tier pays the same.
+    public async Task<bool> TrySetTierPriceAsync(Guid tierId, decimal price, CancellationToken ct) =>
+        await db.TicketTiers
+            .Where(t => t.Id == tierId && t.Sold == 0 && t.Held == 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Price, price), ct) == 1;
+
     public Task ReleaseTierHoldAsync(Guid tierId, int quantity, CancellationToken ct) =>
         Expect(db.TicketTiers.Where(t => t.Id == tierId && t.Held >= quantity)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Held, t => t.Held - quantity), ct), "release hold");

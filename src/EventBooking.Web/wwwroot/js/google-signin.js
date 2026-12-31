@@ -13,7 +13,10 @@ window.bashGoogle = {
                     cancel_on_tap_outside: true
                 });
                 el.innerHTML = '';
-                google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width: 320 });
+                // Google allows 200-400px; fit the box so it never overflows a phone screen.
+                const box = el.parentElement || el; // the button div itself shrinks to its content, so measure its box
+                const width = Math.max(200, Math.min(400, Math.floor(box.clientWidth || 320)));
+                google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'continue_with', shape: 'pill', width });
                 return;
             }
             if (Date.now() - start < 10000) setTimeout(tryRender, 200); // the Google script loads async

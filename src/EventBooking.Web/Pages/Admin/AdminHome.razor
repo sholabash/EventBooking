@@ -24,6 +24,50 @@
 
 @switch (CurrentTab)
 {
+    case "activity":
+        <div class="card">
+            <div class="card-head">
+                <h2>Activity</h2>
+                <input class="input input-search" placeholder="Search person, event or change…" @bind="_search" @bind:event="oninput" @bind:after="() => LoadActivityAsync(1)" />
+            </div>
+            <div class="chips activity-filters">
+                @foreach (var (key, label) in ActivityAreas)
+                {
+                    <button class="@(_activityArea == key ? "chip active" : "chip")" @onclick="() => PickAreaAsync(key)">@label</button>
+                }
+                <button class="@(_importantOnly ? "chip active chip-important" : "chip")" @onclick="ToggleImportantAsync">⚠️ Important only</button>
+            </div>
+            @if (_activity is { } feed)
+            {
+                @if (feed.Items.Count == 0) { <p class="muted">Nothing here yet.</p> }
+                @foreach (var day in feed.Items.GroupBy(a => a.AtUtc.ToLocalTime().Date))
+                {
+                    <h3 class="activity-day">@DayLabel(day.Key)</h3>
+                    <ul class="activity-list">
+                        @foreach (var a in day)
+                        {
+                            <li class="@(a.Important ? "activity-item important" : "activity-item")">
+                                <span class="activity-icon" aria-hidden="true">@AreaIcon(a.Area)</span>
+                                <div class="activity-body">
+                                    <div class="activity-summary">@a.Summary</div>
+                                    <div class="muted small">
+                                        @a.AtUtc.ToLocalTime().ToString("HH:mm")
+                                        · @(a.ActorName ?? "System")@(a.ActorEmail is null ? "" : $" ({a.ActorEmail})")
+                                        @if (a.EventTitle is not null)
+                                        {
+                                            <span> · <a href="@($"events/{a.EventId}")">@a.EventTitle</a></span>
+                                        }
+                                    </div>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+                <Pager Result="feed" OnPage="LoadActivityAsync" />
+            }
+        </div>
+        break;
+
     case "overview":
         @if (_overview is { } o)
         {
@@ -267,7 +311,7 @@
     [Parameter] public string? Tab { get; set; }
 
     private static readonly (string Key, string Label)[] Tabs =
-        [("overview", "Overview"), ("users", "Users"), ("events", "Events"), ("money", "Money"), ("moderation", "Moderation")];
+        [("overview", "Overview"), ("activity", "🔔 Activity"), ("users", "Users"), ("events", "Events"), ("money", "Money"), ("moderation", "Moderation")];
 
     private string CurrentTab => Tabs.Any(t => t.Key == Tab) ? Tab! : "overview";
 
@@ -278,6 +322,28 @@
     private PagedResult<AdminOrderResponse>? _orders;
     private List<AdminPayoutResponse>? _payouts;
     private PagedResult<AdminMessageResponse>? _messages;
+
+    // ---------- Activity feed ----------
+    private PagedResult<AdminActivityResponse>? _activity;
+    private string? _activityArea;
+    private bool _importantOnly;
+
+    private static readonly (string? Key, string Label)[] ActivityAreas =
+        [(null, "All"), ("Account", "👤 Accounts"), ("Event", "📅 Events"), ("Money", "💸 Money"), ("Ticket", "🎟️ Tickets"), ("Door", "🚪 Door"), ("Moderation", "🛡️ Moderation")];
+
+    private async Task LoadActivityAsync(int page) =>
+        _activity = await Api.AdminActivityAsync(_activityArea, _search, _importantOnly, page);
+
+    private Task PickAreaAsync(string? area) { _activityArea = area; return RunAsync(() => LoadActivityAsync(1)); }
+    private Task ToggleImportantAsync() { _importantOnly = !_importantOnly; return RunAsync(() => LoadActivityAsync(1)); }
+
+    private static string AreaIcon(string area) => area switch
+    {
+        "Account" => "👤", "Event" => "📅", "Money" => "💸", "Ticket" => "🎟️", "Door" => "🚪", "Moderation" => "🛡️", _ => "•"
+    };
+
+    private static string DayLabel(DateTime day) =>
+        day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : day.ToString("dddd d MMMM yyyy");
     private string _search = "", _userFilter = "", _eventStatus = "", _orderStatus = "";
     private bool _busy;
     private string? _error, _info;
@@ -293,6 +359,7 @@
             "events" => () => LoadEventsAsync(1),
             "money" => async () => { await LoadOrdersAsync(1); _payouts = await Api.AdminPayoutsAsync(); },
             "moderation" => () => LoadMessagesAsync(1),
+            "activity" => async () => { await LoadActivityAsync(1); await Api.AdminMarkActivitySeenAsync(); AdminActivity.MarkSeen(); },
             _ => async () => _overview = await Api.AdminOverviewAsync()
         };
         await RunAsync(load);

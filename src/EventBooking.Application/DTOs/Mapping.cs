@@ -13,7 +13,8 @@ internal static class Mapping
         new(e.Id, e.OrganizerId, e.Title, e.Description, e.Venue, e.City, e.StartsAtUtc, e.EndsAtUtc,
             e.SeatingMode.ToString(), e.Status.ToString(), e.Currency, e.IsOnSale(nowUtc),
             e.Tiers.OrderBy(t => t.SortOrder).Select(t => t.ToResponse()).ToList(), e.Category.ToString(),
-            e.WhatToExpect, e.SeriesId, e.PreviousEditionId);
+            e.WhatToExpect, e.SeriesId, e.PreviousEditionId, RequireNamedTickets: e.RequireNamedTickets,
+            AdmissionType: e.AdmissionType.ToString(), IsPrivate: e.IsPrivate);
 
     public static SeatResponse ToResponse(this Seat s) =>
         new(s.Id, s.TierId, s.Row, s.Number, s.Label, s.Status.ToString());

@@ -36,6 +36,25 @@
                 </select>
             </div>
             <div class="field">
+                <label>What do guests get?</label>
+                <div class="choice-row">
+                    @foreach (var o in Admission.Options)
+                    {
+                        <button type="button" class="@(_admission == o.Value ? "choice active" : "choice")" @onclick="() => _admission = o.Value">
+                            <strong>@o.Label</strong><span>@o.Hint</span>
+                        </button>
+                    }
+                </div>
+            </div>
+            <label class="check-row">
+                <input type="checkbox" @bind="_private" />
+                <span><strong>Private (invite-only).</strong> Hidden from the home page, search and Google. Only people you send the link to can see it and get a @Admission.Word(_admission).</span>
+            </label>
+            <label class="check-row">
+                <input type="checkbox" @bind="_named" />
+                <span><strong>Named tickets only.</strong> Buyers put a guest name on every ticket and the door checks ID. You can change this later.</span>
+            </label>
+            <div class="field">
                 <label>Description</label>
                 <textarea class="input" rows="4" @bind="_description" maxlength="4000" placeholder="What's the event about?"></textarea>
             </div>
@@ -139,6 +158,8 @@
     }
 
     private int _step = 1;
+    private bool _named, _private;
+    private string _admission = "Ticket";
     private string _title = "", _description = "", _whatToExpect = "", _venue = "", _city = "Lagos", _mode = "Tiered", _category = "Music";
     // datetime-local inputs work in the visitor's local time; we convert to UTC before sending.
     private DateTime _starts = DateTime.Today.AddDays(30).AddHours(18);
@@ -178,7 +199,7 @@
                 var created = await Api.CreateEventAsync(new EventDetailsRequest
                 {
                     Title = _title, Description = _description, WhatToExpect = _whatToExpect, Venue = _venue, City = _city,
-                    SeatingMode = _mode, Category = _category,
+                    SeatingMode = _mode, Category = _category, RequireNamedTickets = _named, AdmissionType = _admission, IsPrivate = _private,
                     StartsAtUtc = DateTime.SpecifyKind(_starts, DateTimeKind.Local).ToUniversalTime(),
                     EndsAtUtc = DateTime.SpecifyKind(_ends, DateTimeKind.Local).ToUniversalTime()
                 });

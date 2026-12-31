@@ -342,6 +342,8 @@ public sealed class OrderService(
             throw new DomainException("A ticket from this order was already used.");
         if (orderTickets.Any(t => t.Status == TicketStatus.Listed))
             throw new DomainException("A ticket from this order is listed for resale. Unlist it first.");
+        if (orderTickets.Any(t => t.HolderUserId != order.UserId && t.Status != TicketStatus.Void))
+            throw new DomainException("You've sent a ticket from this order to a friend, so the order can't be refunded.");
 
         // 2) Return the money. Done before the database update: if the bank says no, nothing changes.
         await RefundMoneyAsync(order, ct);

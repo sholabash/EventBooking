@@ -129,6 +129,29 @@ public sealed class AdminService(
         return queries.GetMessagesAsync(Clean(search), Math.Max(page, 1), 50, ct);
     }
 
+    // ---------------- Activity feed ----------------
+
+    public Task<PagedResult<AdminActivityResponse>> GetActivityAsync(string? area, string? search, bool importantOnly, int page, CancellationToken ct)
+    {
+        EnsureAdmin();
+        return queries.GetActivityAsync(Clean(area), Clean(search), importantOnly, Math.Max(1, page), 50, ct);
+    }
+
+    public async Task<UnseenCountResponse> CountUnseenActivityAsync(CancellationToken ct)
+    {
+        EnsureAdmin();
+        var me = await users.GetByIdAsync(currentUser.UserId, ct) ?? throw new NotFoundException("User", currentUser.UserId);
+        return new UnseenCountResponse(await queries.CountUnseenActivityAsync(me.Id, me.ActivitySeenAtUtc, ct));
+    }
+
+    public async Task MarkActivitySeenAsync(CancellationToken ct)
+    {
+        EnsureAdmin();
+        var me = await users.GetByIdAsync(currentUser.UserId, ct) ?? throw new NotFoundException("User", currentUser.UserId);
+        me.MarkActivitySeen(Now);
+        await unitOfWork.CommitAsync(ct);
+    }
+
     public async Task DeleteMessageAsync(Guid messageId, CancellationToken ct)
     {
         EnsureAdmin();

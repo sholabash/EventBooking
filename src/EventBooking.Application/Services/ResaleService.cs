@@ -40,6 +40,10 @@ public sealed class ResaleService(
         var order = await orders.GetByIdAsync(ticket.OrderId, ct) ?? throw new NotFoundException("Order", ticket.OrderId);
         if (order.Status != OrderStatus.Paid)
             throw new DomainException("Only tickets from a paid order can be resold.");
+        // Resale money goes back to the card that bought the ticket - so a ticket a friend sent
+        // you can be passed on with "Send to a friend", but not sold.
+        if (order.UserId != ticket.HolderUserId)
+            throw new DomainException("A ticket a friend sent you can't be resold. You can send it to someone else instead.");
 
         // While the tier is still on sale AND refunds are open, a refund is simpler for everyone.
         var tier = ev.FindTier(ticket.TierId);

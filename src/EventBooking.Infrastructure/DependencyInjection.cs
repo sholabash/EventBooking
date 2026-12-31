@@ -30,7 +30,10 @@ public static class DependencyInjection
         if (!connectionString.Contains("Gss", StringComparison.OrdinalIgnoreCase))
             csb.GssEncryptionMode = Npgsql.GssEncryptionMode.Disable;
         var finalConnectionString = csb.ConnectionString;
-        services.AddDbContext<AppDbContext>(o => o.UseNpgsql(finalConnectionString));
+        // Every save also writes the admins' activity feed (see ActivityRecorder).
+        services.AddScoped<ActivityRecorder>();
+        services.AddDbContext<AppDbContext>((sp, o) => o.UseNpgsql(finalConnectionString)
+            .AddInterceptors(sp.GetRequiredService<ActivityRecorder>()));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IEventRepository, EventRepository>();
@@ -41,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<IDashboardQueries, DashboardQueries>();
         services.AddScoped<ICommunityRepository, CommunityRepository>();
         services.AddScoped<IAdminQueries, AdminQueries>();
+        services.AddScoped<IScannerLinkRepository, ScannerLinkRepository>();
+        services.AddScoped<IActivityLog, ActivityLog>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IQrCodeGenerator, QrCodeGenerator>();

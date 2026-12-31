@@ -30,6 +30,8 @@ public interface IEventRepository
     void Add(Event ev);
     void AddSeats(IEnumerable<Seat> seats);
     Task<HashSet<string>> GetSeatLabelsAsync(Guid eventId, CancellationToken ct);
+    /// <summary>Deletes all of an event's seats (draft events only: nobody can hold them yet).</summary>
+    Task DeleteSeatsAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<Seat>> GetSeatsAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<Seat>> GetSeatsByIdsAsync(Guid eventId, IReadOnlyCollection<Guid> seatIds, CancellationToken ct);
     Task<IReadOnlyList<Seat>> GetSeatsOfOrderAsync(Guid orderId, CancellationToken ct);
@@ -57,6 +59,12 @@ public interface IInventory
 
     /// <summary>Held -= qty, Sold += qty (payment confirmed).</summary>
     Task ConfirmTierHoldAsync(Guid tierId, int quantity, CancellationToken ct);
+
+    /// <summary>Capacity = value, only if Sold + Held &lt;= value (you can't un-sell tickets). False = too low.</summary>
+    Task<bool> TrySetTierCapacityAsync(Guid tierId, int capacity, CancellationToken ct);
+
+    /// <summary>Price = value, only while nobody has bought or is paying for this tier. False = already selling.</summary>
+    Task<bool> TrySetTierPriceAsync(Guid tierId, decimal price, CancellationToken ct);
 
     /// <summary>Sold -= qty (refund: tickets back on sale).</summary>
     Task ReturnSoldTierAsync(Guid tierId, int quantity, CancellationToken ct);
@@ -116,6 +124,8 @@ public interface ITicketRepository
 
     /// <summary>Tracked, so a change is saved with a row-version check.</summary>
     Task<Ticket?> GetTrackedAsync(Guid ticketId, CancellationToken ct);
+    /// <summary>The ticket behind a "send to a friend" link (tracked).</summary>
+    Task<Ticket?> GetByShareTokenHashAsync(string tokenHash, CancellationToken ct);
 
     /// <summary>The oldest listing in this tier nobody is paying for right now (not the buyer's own). Tracked.</summary>
     Task<Ticket?> GetNextListingAsync(Guid eventId, Guid tierId, Guid excludeHolderUserId, CancellationToken ct);
@@ -144,7 +154,12 @@ public interface IDashboardQueries
 {
     Task<EventDashboardResponse> GetDashboardAsync(Event ev, CancellationToken ct);
     Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct);
+
+    /// <summary>Everyone holding a valid ticket, once each: for "the event has changed" emails.</summary>
+    Task<IReadOnlyList<HolderContact>> GetTicketHolderContactsAsync(Guid eventId, CancellationToken ct);
 }
+
+public sealed record HolderContact(string Email, string FullName);
 
 /// <summary>Follows, chat, photos, API keys and referrals.</summary>
 public interface ICommunityRepository
@@ -192,8 +207,30 @@ public interface IAdminQueries
     Task<PagedResult<AdminOrderResponse>> SearchOrdersAsync(string? search, string? status, int page, int pageSize, CancellationToken ct);
     Task<IReadOnlyList<AdminPayoutResponse>> GetPayoutsAsync(DateTime nowUtc, CancellationToken ct);
     Task<PagedResult<AdminMessageResponse>> GetMessagesAsync(string? search, int page, int pageSize, CancellationToken ct);
+    Task<PagedResult<AdminActivityResponse>> GetActivityAsync(string? area, string? search, bool importantOnly, int page, int pageSize, CancellationToken ct);
+    /// <summary>New lines since the admin last looked (not counting their own), capped at 99.</summary>
+    Task<int> CountUnseenActivityAsync(Guid adminId, DateTime? seenAtUtc, CancellationToken ct);
 }
 
+
+/// <summary>The admins' activity feed. Most lines are written automatically on save; this is for the rest.</summary>
+public interface IActivityLog
+{
+    /// <summary>Adds a line; it's saved with the next CommitAsync.</summary>
+    void Add(EventBooking.Domain.Admin.ActivityEntry entry);
+}
+
+/// <summary>Door-team scanner links.</summary>
+public interface IScannerLinkRepository
+{
+    void Add(ScannerLink link);
+    Task<ScannerLink?> GetAsync(Guid eventId, Guid linkId, CancellationToken ct);
+    Task<ScannerLink?> GetByTokenHashAsync(string tokenHash, CancellationToken ct);
+    Task<IReadOnlyList<ScannerLink>> ListForEventAsync(Guid eventId, CancellationToken ct);
+    Task<int> CountActiveAsync(Guid eventId, CancellationToken ct);
+    /// <summary>ScanCount += 1 in one statement (two helpers scanning at once never lose a count).</summary>
+    Task RecordScanAsync(Guid linkId, DateTime nowUtc, CancellationToken ct);
+}
 
 /// <summary>Digital wallet passes (Google Wallet). Disabled until the issuer account is configured.</summary>
 public interface IWalletPassIssuer

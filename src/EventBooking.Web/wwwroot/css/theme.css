@@ -351,3 +351,207 @@ h1:focus-visible { outline: none; }
 .btn-wallet:disabled { opacity: .6; cursor: default; }
 .wallet-mark { width: 22px; height: 16px; border-radius: 4px;
     background: linear-gradient(180deg, #4285F4 0 25%, #34A853 25% 50%, #FBBC04 50% 75%, #EA4335 75%); }
+
+/* ---------- Host: editing an event after creating it ---------- */
+.edit-card { margin-bottom: 20px; border-top: 6px solid var(--danfo); }
+.edit-card .row { gap: 10px; margin-top: 6px; }
+.tier-editor { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px; align-items: start; padding: 14px; margin: 8px 0;
+    background: #FFF8E1; border: 2px dashed var(--danfo); border-radius: 14px; }
+.tier-editor .row { grid-column: 1 / -1; gap: 8px; }
+.tier-editor .fine-print { display: block; margin-top: 4px; }
+.tier-edit-row td { padding: 0 !important; border: 0 !important; }
+.add-row-live { margin-top: 14px; }
+@media (max-width: 720px) { .tier-editor { grid-template-columns: 1fr; } }
+.alert-warning { background: #FFF4D6; border: 1px solid #F2D27A; color: #5C4300; border-radius: 12px; padding: 10px 14px; }
+
+/* ---------- Seat map setup: say plainly what's missing ---------- */
+.needs-seats { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; color: #9A3412; }
+.switch-mode { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--line); }
+.switch-mode .link-btn { margin: 0; padding: 0; color: var(--lagoon); font-weight: 600; text-decoration: underline; }
+.switch-mode .row { gap: 8px; }
+.publish-action { display: grid; justify-items: end; gap: 8px; text-align: right; }
+.publish-action .needs-seats { margin: 0; max-width: 28em; }
+
+/* =====================================================================
+   Phones (checked at 390px wide). Nothing may make the page scroll sideways:
+   wide things (seat maps, tables, rows of cards) scroll inside their own box.
+   ===================================================================== */
+.event-layout > *, .split > *, .checkout > *, .host-tools > * { min-width: 0; } /* grid items may shrink below their content */
+.seat-map { align-items: flex-start; }        /* centred + overflow hid the first seats and row letters */
+.seat-row { margin-inline: auto; }            /* still centred when it fits */
+.week-row { scrollbar-width: none; }
+.week-row::-webkit-scrollbar { display: none; }
+.auth-card { min-width: 0; }
+
+@media (max-width: 720px) {
+    /* Top menu scrolls sideways; the fade shows there's more (Host an event, Admin) */
+    .topnav { scrollbar-width: none; padding-right: 28px;
+        -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+    .topnav::-webkit-scrollbar { display: none; }
+
+    /* Hero search: one field and the button side by side (city defaults to everywhere) */
+    .hero-main .search { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .hero-main .search .search-city { display: none; }
+
+    /* Event list: compact cards, colour/photo strip on the left (the page was 7,000px long) */
+    .grid { gap: 12px; }
+    .grid .event-card { display: grid; grid-template-columns: 104px 1fr; min-height: 0; border-radius: 18px; overflow: hidden;
+        -webkit-mask: none; mask: none; }
+    .grid .event-card .event-cover { height: auto; min-height: 128px; aspect-ratio: auto; }
+    .grid .event-card .event-cover .tag { display: none; }
+    .grid .event-card .date-badge { top: 10px; left: 10px; }
+    .grid .event-card .event-body { padding: 12px 14px; }
+    .grid .event-card h3 { font-size: 17px; }
+
+    /* Event page: share buttons in a 2-column grid, Share to Status on its own row */
+    .share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .share-row > * { width: 100%; margin: 0; justify-content: center; text-align: center; }
+    .share-row .btn-accent { grid-column: 1 / -1; }
+
+    /* Tables scroll inside their card */
+    .table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+
+    /* Dashboards: two numbers per row */
+    .stat-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-grid .stat-highlight { grid-column: 1 / -1; }
+    .stat-value { font-size: 24px; }
+
+    /* Login: the form first, a slim brand strip after it */
+    .auth { display: flex; flex-direction: column-reverse; }
+    .auth-card { padding: 22px 18px; }
+    .auth-art { padding: 20px 22px; }
+    .auth-art img, .auth-art p, .auth-art .ticket-stub { display: none; }
+    .auth-art h2 { font-size: 22px; margin: 0; }
+
+    /* Footer: logo + line, links underneath */
+    .footer { flex-wrap: wrap; row-gap: 8px; }
+    .footer .footer-links { flex-basis: 100%; }
+}
+
+/* Photo upload button matches the rest of the site instead of the browser default */
+input[type="file"]::file-selector-button { margin-right: 10px; padding: 8px 14px; border: 0; border-radius: 999px;
+    background: var(--ink); color: #fff; font: 600 13px/1 "Figtree", system-ui, sans-serif; cursor: pointer; }
+.google-signin { max-width: 100%; overflow: hidden; }
+
+/* ---------- Tablets (600-860px): use the width instead of stacking everything ---------- */
+@media (min-width: 600px) and (max-width: 860px) {
+    .search { flex-direction: row; }
+    .search-city { max-width: 170px; }
+    .hero-main .search .search-city { display: block; }
+    .demo-shares { grid-template-columns: 1fr 1fr; }      /* the squad demo as a 2x2 block, half the height */
+    .stat-grid { grid-template-columns: repeat(3, 1fr); }
+    .two-col { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---------- Phones held sideways (short screens): don't pin the menu, it would eat a third of the screen ---------- */
+@media (max-height: 500px) and (orientation: landscape) {
+    .topbar { position: static; }
+    .buy-card { position: static; }
+    .hero-main { padding-top: 24px; padding-bottom: 22px; }
+    .hero-main h1 { font-size: clamp(32px, 5vw, 48px); }
+}
+
+/* ---------- The smallest phones (320-359px) ---------- */
+@media (max-width: 359px) {
+    .content { padding-left: 12px; padding-right: 12px; }
+    .topbar { padding: 8px 12px; }
+    .brand-name { font-size: 17px; }
+    .hero-main { padding: 26px 18px 22px; }
+    .hero-main h1 { font-size: 34px; }
+    .hero-stub { padding: 22px 16px; }
+    .grid .event-card { grid-template-columns: 84px 1fr; }
+    .share-row { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: 1fr; }
+    .btn-lg { padding-left: 16px; padding-right: 16px; }
+}
+
+/* ---------- Big screens (1600px+): a little more room, never stretched edge to edge ---------- */
+@media (min-width: 1600px) {
+    .content { max-width: 1320px; }
+}
+
+/* Columns may shrink below their content (charts, search boxes) instead of pushing the page wider */
+.two-col > *, .stat-grid > *, .grid > * { min-width: 0; }
+.card-head { flex-wrap: wrap; }
+.card-head .input-search { flex: 1 1 180px; min-width: 0; }
+.bars { max-width: 100%; overflow: hidden; }
+
+/* ---------- Door team ---------- */
+.door-team .add-row { margin-top: 10px; }
+.door-new { margin-top: 14px; padding: 14px; border: 2px dashed var(--danfo); border-radius: 14px; background: #FFF8E1; }
+.door-new .share-link code { display: block; overflow-wrap: anywhere; font-size: 13px; padding: 8px 10px; background: #fff; border-radius: 8px; }
+.door-new .row { gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.door-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.door-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+    border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.door-list .door-off { opacity: .6; }
+.door-banner { margin-bottom: 12px; }
+.door-banner .tag { background: var(--danfo); color: var(--ink); }
+
+/* ---------- Send a ticket to a friend ---------- */
+.from-friend { display: inline-block; margin: 6px 0 2px; font-size: 13px; font-weight: 700; color: #08704D; }
+.ticket-share { margin-top: 10px; padding: 12px; border: 2px dashed var(--danfo); border-radius: 12px; background: #FFF8E1; }
+.ticket-share code { display: block; overflow-wrap: anywhere; font-size: 12.5px; padding: 8px 10px; background: #fff; border-radius: 8px; margin: 8px 0; }
+.ticket-share .row { gap: 8px; flex-wrap: wrap; }
+.ticket-share-waiting { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; }
+.gift-wrap { max-width: 520px; margin: 12px auto 40px; display: grid; gap: 14px; }
+.gift-ticket { display: grid; grid-template-columns: 1fr 120px; background: var(--ink); color: #fff; border-radius: 22px; overflow: hidden; --notch: 50%; --bite: 14px; }
+.gift-main { padding: 24px 22px; }
+.gift-main .tag { background: var(--danfo); color: var(--ink); }
+.gift-main h1 { color: #fff; font-size: clamp(24px, 6vw, 34px); margin: 12px 0 10px; }
+.gift-main p { margin: 2px 0; color: #C9CBE0; }
+.gift-stub { background: var(--danfo); color: var(--ink); border-left: 3px dashed rgba(21,23,43,.5); padding: 18px 12px;
+    display: grid; align-content: center; justify-items: center; gap: 8px; text-align: center; font-weight: 700; }
+.gift-stub strong { font-family: var(--display); font-size: 15px; letter-spacing: .04em; }
+@media (max-width: 420px) {
+    .gift-ticket { grid-template-columns: 1fr; }
+    .gift-stub { border-left: 0; border-top: 3px dashed rgba(21,23,43,.5); grid-auto-flow: column; justify-content: space-around; }
+}
+
+/* ---------- Names on tickets ---------- */
+.guest-name { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-weight: 700; }
+.guest-name .link-btn { margin: 0; padding: 0; color: var(--lagoon); font-weight: 600; text-decoration: underline; }
+.name-edit { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.name-edit .input { flex: 1 1 160px; min-width: 0; }
+.ticket-main > .btn { margin-top: 8px; }
+.verdict-id { font-size: 18px; margin: 6px 0 2px; }
+.verdict-id strong { font-family: var(--display); font-size: 22px; }
+.check-row { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--paper, #F2F3F7); cursor: pointer; font-size: 14px; }
+.check-row input { margin-top: 3px; accent-color: var(--ink); }
+.past-tickets { margin-top: 28px; }
+.past-tickets summary { cursor: pointer; font-family: var(--display); font-weight: 800; font-size: 18px; padding: 8px 0; }
+.past-tickets .ticket-list { margin-top: 10px; opacity: .75; }
+
+/* ---------- Tickets / passes / invites picker ---------- */
+.choice-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.choice { display: grid; gap: 2px; text-align: left; padding: 12px 14px; border: 2px solid var(--line); border-radius: 14px;
+    background: #fff; color: var(--ink); cursor: pointer; font: inherit; }
+.choice strong { font-family: var(--display); font-size: 16px; }
+.choice span { font-size: 12.5px; color: #5A5D78; }
+.choice.active { border-color: var(--ink); background: #FFF8E1; box-shadow: inset 0 0 0 1px var(--ink); }
+.choice:focus-visible { outline: 3px solid var(--lagoon); outline-offset: 2px; }
+@media (max-width: 560px) { .choice-row { grid-template-columns: 1fr; } }
+
+/* ---------- Share link (opens the phone's share menu) ---------- */
+.share-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.share-state { font-size: 13px; color: #08704D; font-weight: 600; }
+.share-state .link-btn { margin: 0; padding: 0; color: var(--lagoon); font-weight: 600; text-decoration: underline; }
+
+/* ---------- Admin: activity feed + bell ---------- */
+.admin-bell { position: relative; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+    color: #fff; text-decoration: none; font-size: 18px; }
+.admin-bell:hover { background: rgba(255,255,255,.1); }
+.admin-bell:focus-visible { outline: 3px solid var(--danfo); outline-offset: 2px; }
+.admin-bell-count { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--signal); color: #fff; font: 800 11px/18px "Figtree", system-ui, sans-serif; text-align: center;
+    box-shadow: 0 0 0 2px var(--ink); animation: paid-pop .35s var(--ease-snap) both; }
+.activity-filters { margin: 4px 0 12px; }
+.chip-important.active { background: var(--signal); border-color: var(--signal); color: #fff; }
+.activity-day { font-size: 14px; color: #5A5D78; margin: 18px 0 6px; font-family: "Figtree", system-ui, sans-serif; font-weight: 800; }
+.activity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.activity-item { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.activity-item.important { border-color: #F2B8B9; background: #FFF4F4; border-left: 4px solid var(--signal); }
+.activity-icon { flex: 0 0 auto; font-size: 18px; line-height: 1.3; }
+.activity-body { min-width: 0; }
+.activity-summary { font-weight: 600; overflow-wrap: anywhere; }
+.activity-body a { color: var(--lagoon); }

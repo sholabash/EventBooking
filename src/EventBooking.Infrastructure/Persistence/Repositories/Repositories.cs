@@ -44,6 +44,9 @@ internal sealed class EventRepository(AppDbContext db) : IEventRepository
 
     public void AddSeats(IEnumerable<Seat> seats) => db.Seats.AddRange(seats);
 
+    public Task DeleteSeatsAsync(Guid eventId, CancellationToken ct) =>
+        db.Seats.Where(s => s.EventId == eventId).ExecuteDeleteAsync(ct);
+
     public async Task<HashSet<string>> GetSeatLabelsAsync(Guid eventId, CancellationToken ct) =>
         (await db.Seats.Where(s => s.EventId == eventId).Select(s => s.Label).ToListAsync(ct)).ToHashSet();
 
@@ -62,7 +65,7 @@ internal sealed class EventRepository(AppDbContext db) : IEventRepository
         bool hotFirst, int page, int pageSize, CancellationToken ct, bool featuredOnly = false)
     {
         var query = db.Events.AsNoTracking()
-            .Where(e => e.Status == EventStatus.Published && e.StartsAtUtc > nowUtc);
+            .Where(e => e.Status == EventStatus.Published && e.StartsAtUtc > nowUtc && !e.IsPrivate); // private = invite-only
 
         if (featuredOnly)
             query = query.Where(e => e.IsFeatured);
@@ -110,14 +113,14 @@ internal sealed class EventRepository(AppDbContext db) : IEventRepository
                 Left = e.Tiers.Sum(t => (int?)(t.Capacity - t.Sold - t.Held)) ?? 0, // SUM of no rows is NULL
                 Capacity = e.Tiers.Sum(t => (int?)t.Capacity) ?? 0,
                 Sold = e.Tiers.Sum(t => (int?)t.Sold) ?? 0,
-                e.IsFeatured,
+                e.IsFeatured, e.IsPrivate, e.AdmissionType,
                 Cover = db.EventPhotos.Where(p => p.EventId == e.Id).OrderBy(p => p.SortOrder).Select(p => (Guid?)p.Id).FirstOrDefault()
             })
             .ToListAsync(ct);
 
         return rows.Select(r => new EventSummaryResponse(r.Id, r.Title, r.Venue, r.City, r.StartsAtUtc,
             r.SeatingMode.ToString(), r.Status.ToString(), r.Currency, r.FromPrice, r.SoldOut,
-            r.Category.ToString(), Math.Max(0, r.Left), r.Capacity, r.Cover, r.Sold, r.IsFeatured)).ToList();
+            r.Category.ToString(), Math.Max(0, r.Left), r.Capacity, r.Cover, r.Sold, r.IsFeatured, r.IsPrivate, r.AdmissionType.ToString())).ToList();
     }
 }
 
@@ -185,12 +188,24 @@ internal sealed class TicketRepository(AppDbContext db) : ITicketRepository
                 join e in db.Events.AsNoTracking() on t.EventId equals e.Id
                 where t.HolderUserId == userId
                 orderby e.StartsAtUtc, t.SeatLabel
-                select new { t, e.Title, e.Venue, e.StartsAtUtc })
+                select new
+                {
+                    t, e.Title, e.Venue, e.StartsAtUtc, e.RequireNamedTickets, e.AdmissionType,
+                    From = db.Users.Where(u => u.Id == t.ReceivedFromUserId).Select(u => u.FullName).FirstOrDefault(),
+                    Bought = db.Orders.Any(o => o.Id == t.OrderId && o.UserId == t.HolderUserId)
+                })
             .ToListAsync(ct);
 
         return rows.Select(r => new TicketResponse(r.t.Id, r.t.OrderId, r.t.EventId, r.Title, r.Venue, r.StartsAtUtc,
             r.t.TierName, r.t.SeatLabel, r.t.Code, r.t.Status.ToString(), r.t.CheckedInAtUtc,
-            r.t.ResoldAtUtc != null, r.t.ResaleOrderId != null)).ToList();
+            r.t.ResoldAtUtc != null, r.t.ResaleOrderId != null,
+            ShareOpen: r.t.ShareTokenHash != null,
+            ReceivedFrom: r.From?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(),
+            CanResell: r.Bought,
+            GuestName: r.t.GuestName,
+            NameRequired: r.RequireNamedTickets,
+            NameLocked: r.RequireNamedTickets && DateTime.UtcNow >= r.StartsAtUtc - Event.NameChangeCutoff || DateTime.UtcNow >= r.StartsAtUtc,
+            AdmissionType: r.AdmissionType.ToString())).ToList();
     }
 
     // UPDATE tickets SET "Status" = 'CheckedIn', ... WHERE "EventId" = @e AND "Code" = @c AND "Status" = 'Valid'
@@ -205,6 +220,9 @@ internal sealed class TicketRepository(AppDbContext db) : ITicketRepository
     public Task<int> VoidForOrderAsync(Guid orderId, CancellationToken ct) =>
         db.Tickets.Where(t => t.OrderId == orderId && (t.Status == TicketStatus.Valid || t.Status == TicketStatus.Listed))
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TicketStatus.Void), ct);
+
+    public Task<Ticket?> GetByShareTokenHashAsync(string tokenHash, CancellationToken ct) =>
+        db.Tickets.SingleOrDefaultAsync(t => t.ShareTokenHash == tokenHash, ct);
 
     public Task<Ticket?> GetTrackedAsync(Guid ticketId, CancellationToken ct) =>
         db.Tickets.SingleOrDefaultAsync(t => t.Id == ticketId, ct);

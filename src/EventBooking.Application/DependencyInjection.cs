@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<PartnerService>();
         services.AddScoped<AdminService>();
         services.AddScoped<SeoService>();
+        services.AddScoped<ScannerService>();
         services.AddScoped<OrganizerService>();
         services.AddScoped<TicketService>();
         services.AddScoped<WaitlistService>();
