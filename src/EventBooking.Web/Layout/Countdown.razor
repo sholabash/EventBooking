@@ -1,17 +1,42 @@
-@* "09:41 left to pay" - ticks every second until the hold ends, then tells the parent. *@
+@* "09:41 left to pay" - ticks every second until the hold ends, then tells the parent.
+   With Ring="true" (and FromUtc) the time sits inside a ring that drains as the hold runs out. *@
 @implements IDisposable
 
-<span class="countdown @(Remaining.TotalMinutes < 2 ? "countdown-urgent" : "")">
-    @(Remaining > TimeSpan.Zero ? $"{(int)Remaining.TotalMinutes:00}:{Remaining.Seconds:00}" : "00:00")
-</span>
+@if (Ring && FromUtc is { } from && UntilUtc > from)
+{
+    <div class="hold-ring @(Remaining.TotalSeconds <= 60 ? "hold-ring-urgent" : "")" role="timer"
+         aria-label="@($"{(int)Remaining.TotalMinutes} minutes {Math.Max(0, Remaining.Seconds)} seconds left to pay")">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="hold-ring-track" cx="60" cy="60" r="@R" />
+            <circle class="hold-ring-left" cx="60" cy="60" r="@R"
+                    stroke-dasharray="@Circumference.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                    stroke-dashoffset="@((Circumference * (1 - Fraction(from))).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" />
+        </svg>
+        <span class="hold-ring-time">@Text</span>
+    </div>
+}
+else
+{
+    <span class="countdown @(Remaining.TotalMinutes < 2 ? "countdown-urgent" : "")">@Text</span>
+}
 
 @code {
     [Parameter, EditorRequired] public DateTime UntilUtc { get; set; }
+    /// <summary>When the hold started; needed for the ring.</summary>
+    [Parameter] public DateTime? FromUtc { get; set; }
+    [Parameter] public bool Ring { get; set; }
     [Parameter] public EventCallback Expired { get; set; }
+
+    private const double R = 52;
+    private static readonly double Circumference = 2 * Math.PI * R;
 
     private Timer? _timer;
     private bool _expiredRaised;
     private TimeSpan Remaining => UntilUtc - DateTime.UtcNow;
+    private string Text => Remaining > TimeSpan.Zero ? $"{(int)Remaining.TotalMinutes:00}:{Remaining.Seconds:00}" : "00:00";
+
+    private double Fraction(DateTime from) =>
+        Math.Clamp(Remaining.TotalSeconds / (UntilUtc - from).TotalSeconds, 0, 1);
 
     protected override void OnInitialized() =>
         _timer = new Timer(_ => InvokeAsync(TickAsync), null, TimeSpan.Zero, TimeSpan.FromSeconds(1));

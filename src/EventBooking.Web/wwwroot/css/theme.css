@@ -209,6 +209,111 @@ h1:focus-visible { outline: none; }
     .usp + .usp { border-left: 0; border-top: 2px dashed var(--line); }
 }
 
+/* =====================================================================
+   Motion. Four moments only, each answering something the user cares about.
+   Every element's RESTING style is the finished state, and the keyframes start
+   from the "before" state (fill-mode both). So with reduced motion (animations
+   switched off below) people simply see the end result. Only transform and
+   opacity move, which stays smooth on low-end phones.
+   ===================================================================== */
+:root { --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-snap: cubic-bezier(.3, 1.4, .5, 1); }
+
+/* ---- 1. Home hero: one ₦40,000 ticket tears into 4 shares, each pays ₦10,000 ---- */
+.split-demo { --t0: .5s; }                       /* when the tear starts */
+.demo-stage { position: relative; }
+.demo-whole { position: absolute; inset: 0 0 auto 0; z-index: 2; display: grid; gap: 2px; padding: 16px 18px 30px;
+    background: var(--ink); color: #fff; border-radius: 14px; box-shadow: 0 10px 24px rgba(21,23,43,.25);
+    opacity: 0; pointer-events: none;
+    animation: demo-whole 1.15s var(--ease-out) .1s both; }
+.demo-whole span { font-size: 13px; color: #C9CBE0; font-weight: 600; }
+.demo-whole strong { font-family: var(--display); font-size: 34px; font-weight: 800; letter-spacing: -.02em; color: var(--danfo); }
+.demo-perf { position: absolute; left: 12px; right: 12px; bottom: 14px; border-top: 3px dashed rgba(255,197,41,.6); }
+@keyframes demo-whole {
+    0%   { opacity: 0; transform: translateY(10px) scale(.96); }
+    25%  { opacity: 1; transform: none; }
+    60%  { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+    100% { opacity: 0; transform: translateY(-6px) scale(1.02); clip-path: inset(0 0 100% 0); }
+}
+
+.demo-shares li { animation: share-deal .7s var(--ease-out) calc(var(--t0) + .55s + var(--i) * .09s) both; }
+@keyframes share-deal {
+    0%   { opacity: 0; transform: translateY(calc(var(--i) * -46px)) rotate(0deg); }
+    45%  { opacity: 1; transform: translateY(calc(var(--i) * -30px)) rotate(calc((var(--i) - 1.5) * 7deg)); }
+    100% { opacity: 1; transform: none; }
+}
+
+.squad-list .state { display: grid; justify-items: end; }
+.squad-list .state > span { grid-area: 1 / 1; white-space: nowrap; }
+.s-wait { color: #6B5204; opacity: 0; }
+.s-paid { color: #08704D; }
+/* each friend pays in turn, ~0.45s apart */
+.demo-shares .s-wait { animation: fade-out .15s ease calc(var(--t0) + 1.6s + var(--i) * .45s) both; }
+.demo-shares .s-paid { animation: paid-pop .45s var(--ease-snap) calc(var(--t0) + 1.72s + var(--i) * .45s) both; }
+.demo-shares li { background: rgba(255,255,255,.55); }
+.demo-shares li::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--jade); opacity: 0; pointer-events: none;
+    animation: paid-flash .7s ease calc(var(--t0) + 1.6s + var(--i) * .45s) both; }
+.squad-list li { position: relative; }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes paid-pop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: none; } }
+@keyframes paid-flash { 0% { opacity: 0; } 30% { opacity: .28; } 100% { opacity: 0; } }
+
+.stub-foot { display: grid; }
+.stub-foot > span { grid-area: 1 / 1; }
+.f-before { opacity: 0; animation: fade-out .3s ease calc(var(--t0) + 3.5s) both; }
+.f-after { animation: paid-pop .5s var(--ease-snap) calc(var(--t0) + 3.5s) both; }
+
+.demo-replay { justify-self: start; align-self: flex-start; margin-top: -4px; padding: 4px 10px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--ink); font: 600 12px/1.2 "Figtree", system-ui, sans-serif; opacity: .7; cursor: pointer;
+    animation: fade-in .3s ease calc(var(--t0) + 4s) both; }
+.demo-replay:hover { opacity: 1; background: rgba(21,23,43,.08); }
+.demo-replay:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; opacity: 1; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: .7; } }
+
+/* ---- 2. Order paid: the stub tears off the ticket ---- */
+.paid-ticket { position: relative; width: 220px; margin: 4px auto 34px; display: grid; }
+.pt-main { display: flex; align-items: center; gap: 12px; padding: 16px 16px 18px; background: var(--ink); color: #fff;
+    border-radius: 16px 16px 6px 6px; text-align: left; }
+.pt-check { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--jade); color: #fff; font-weight: 800; font-size: 20px;
+    animation: check-pop .5s var(--ease-snap) .15s both; }
+.pt-title { font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 1.15;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pt-stub { padding: 10px 16px; background: var(--danfo); color: var(--ink); border-radius: 6px 6px 16px 16px;
+    border-top: 3px dashed rgba(21,23,43,.5); font: 800 13px/1 var(--display); letter-spacing: .06em;
+    transform: translate(10px, 14px) rotate(6deg); transform-origin: 0 0;
+    animation: stub-tear .7s var(--ease-out) .55s both; }
+@keyframes check-pop { 0% { transform: scale(0); } 100% { transform: none; } }
+@keyframes stub-tear {
+    0%   { transform: none; }
+    30%  { transform: translate(0, 2px) rotate(-1deg); }   /* the tug */
+    100% { transform: translate(10px, 14px) rotate(6deg); } /* torn off */
+}
+
+/* ---- 3. Squad page: seats fill as friends pay (refreshes every 6s) ---- */
+.squad-members .squad-seat { animation: seat-in .4s var(--ease-out) both; }
+.squad-members .avatar { position: relative; overflow: hidden; }
+.squad-members .avatar-face, .squad-members .avatar-tick { grid-area: 1 / 1; }
+.squad-members .avatar-tick { display: none; }
+.squad-members .squad-seat-paid .avatar { background: var(--jade); color: #fff; animation: seat-flip .55s var(--ease-snap) both; }
+.squad-members .squad-seat-paid .avatar-tick { display: block; position: absolute; right: -2px; bottom: -2px; width: 15px; height: 15px;
+    border-radius: 50%; background: #fff; color: var(--jade); font-size: 10px; line-height: 15px; text-align: center; font-weight: 900;
+    box-shadow: 0 0 0 2px var(--jade); animation: paid-pop .35s var(--ease-snap) .3s both; }
+.squad-members .squad-seat-paid .avatar { overflow: visible; }
+.squad-progress-paid { transition: width .8s var(--ease-out); }
+@keyframes seat-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes seat-flip { 0% { transform: rotateY(90deg); } 100% { transform: none; } }
+
+/* ---- 4. Payment hold: a ring that drains, red in the final minute ---- */
+.hold-ring { position: relative; width: 150px; height: 150px; margin: 8px auto 14px; display: grid; place-items: center; }
+.hold-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.hold-ring circle { fill: none; stroke-width: 9; }
+.hold-ring-track { stroke: #E8E9F1; }
+.hold-ring-left { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke .3s; }
+.hold-ring-time { font-family: var(--display); font-weight: 800; font-size: 34px; letter-spacing: .01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.hold-ring-urgent .hold-ring-left { stroke: var(--signal, #E5484D); }
+.hold-ring-urgent .hold-ring-time { color: var(--signal, #E5484D); animation: tick-nudge 1s ease-in-out infinite; }
+@keyframes tick-nudge { 0%, 100% { transform: none; } 50% { transform: scale(1.04); } }
+
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }

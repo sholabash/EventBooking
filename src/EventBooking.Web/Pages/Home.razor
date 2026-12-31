@@ -15,18 +15,27 @@
         <button class="btn btn-accent" type="submit">Search</button>
     </form>
     </div>
-    <aside class="hero-stub" aria-label="Example squad">
-        <div>
+    @* Plays once: one ₦40,000 order tears into 4 shares and each friend pays ₦10,000. *@
+    <aside class="hero-stub split-demo" @key="_demoRun"
+           aria-label="Example: 4 tickets for ₦40,000 split into 4 shares. Ada, Tunde, Funmi and you each pay ₦10,000.">
+        <div aria-hidden="true">
             <div class="stub-head">Afrobeats Night</div>
             <div class="stub-sub">Squad of 4, held for an hour</div>
         </div>
-        <ul class="squad-list">
-            <li><span class="who">AD</span>Ada<span class="state paid">Paid</span></li>
-            <li><span class="who">TK</span>Tunde<span class="state paid">Paid</span></li>
-            <li><span class="who">FU</span>Funmi<span class="state paid">Paid</span></li>
-            <li><span class="who">ME</span>You<span class="state paying">Paying now</span></li>
-        </ul>
-        <div class="stub-foot">Nobody fronts the money.</div>
+        <div class="demo-stage" aria-hidden="true">
+            <div class="demo-whole"><span>4 tickets</span><strong>₦40,000</strong><span class="demo-perf"></span></div>
+            <ul class="squad-list demo-shares">
+                @foreach (var (who, name, i) in DemoSquad)
+                {
+                    <li style="@($"--i:{i}")">
+                        <span class="who">@who</span>@name
+                        <span class="state"><span class="s-wait">Paying…</span><span class="s-paid">Paid ₦10,000 ✓</span></span>
+                    </li>
+                }
+            </ul>
+        </div>
+        <div class="stub-foot" aria-hidden="true"><span class="f-before">Nobody fronts the money.</span><span class="f-after">Squad complete 🎉</span></div>
+        <button class="demo-replay" type="button" @onclick="() => _demoRun++">↻ Replay</button>
     </aside>
 </section>
 
@@ -197,6 +206,10 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
 
 @code {
     private DiscoverResponse? _discover;
+
+    private int _demoRun; // changing it re-creates the demo, which restarts its animation
+    private static readonly (string Who, string Name, int I)[] DemoSquad =
+        [("AD", "Ada", 0), ("TK", "Tunde", 1), ("FU", "Funmi", 2), ("ME", "You", 3)];
 
     private PagedResult<EventSummaryResponse>? _result;
     private string _search = "", _city = "";

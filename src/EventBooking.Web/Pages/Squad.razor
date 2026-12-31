@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject AuthState Auth
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <PageTitle>@(_squad is null ? "Squad" : $"Join {_squad.LeaderFirstName}'s squad") · Bash Event</PageTitle>
 
@@ -32,15 +33,15 @@ else
             <ul class="squad-members">
                 @foreach (var m in _squad.Members)
                 {
-                    <li>
-                        <span class="avatar">@(m.FirstName[..1])</span>
+                    <li @key="m.FirstName + m.IsYou + m.IsLeader" class="@(m.Status == "Paid" ? "squad-seat squad-seat-paid" : "squad-seat")">
+                        <span class="avatar"><span class="avatar-face">@(m.FirstName[..1])</span><span class="avatar-tick" aria-hidden="true">✓</span></span>
                         <span>@m.FirstName@(m.IsYou ? " (you)" : "")@(m.IsLeader ? " · organiser of the squad" : "")</span>
                         <span class="@($"pill pill-{m.Status.ToLowerInvariant()}")">@(m.Status == "Paid" ? "Paid" : "Paying")</span>
                     </li>
                 }
                 @for (var i = 0; i < _squad.OpenShares; i++)
                 {
-                    <li class="squad-open"><span class="avatar">?</span><span class="muted">Open seat</span></li>
+                    <li class="squad-seat squad-open"><span class="avatar"><span class="avatar-face">?</span></span><span class="muted">Open seat</span></li>
                 }
             </ul>
         </div>
@@ -88,6 +89,41 @@ else
 
 @code {
     [Parameter] public string Code { get; set; } = "";
+
+    // Refresh every 6 seconds so friends' seats fill in live as they pay.
+    private PeriodicTimer? _refresh;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override void OnInitialized()
+    {
+        _refresh = new PeriodicTimer(TimeSpan.FromSeconds(6));
+        _ = RefreshLoopAsync(_cts.Token);
+    }
+
+    private async Task RefreshLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _refresh!.WaitForNextTickAsync(ct))
+            {
+                if (_squad is null || !_squad.Open && _squad.PaidTickets == _squad.TotalTickets) continue;
+                try
+                {
+                    _squad = await Api.GetSquadAsync(Code);
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (ApiException) { /* try again next tick */ }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _refresh?.Dispose();
+        _cts.Dispose();
+    }
 
     private SquadResponse? _squad;
     private bool _busy, _expired;

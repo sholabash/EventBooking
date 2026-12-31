@@ -86,7 +86,7 @@ else
             {
                 case "Pending":
                     <p class="muted small">Your tickets are held for</p>
-                    <Countdown UntilUtc="_order.ExpiresAtUtc" Expired="OnExpired" />
+                    <Countdown UntilUtc="_order.ExpiresAtUtc" FromUtc="_order.CreatedAtUtc" Ring="true" Expired="OnExpired" />
                     @if (_expired)
                     {
                         <p class="muted">The hold has ended. The tickets will be released shortly.</p>
@@ -107,7 +107,13 @@ else
                     break;
 
                 case "Paid":
-                    <div class="success-mark">✓</div>
+                    <div class="paid-ticket" aria-hidden="true">
+                        <div class="pt-main">
+                            <span class="pt-check">✓</span>
+                            <span class="pt-title">@_order.EventTitle</span>
+                        </div>
+                        <div class="pt-stub">ADMIT @Tickets</div>
+                    </div>
                     <h2>You're going!</h2>
                     <p class="muted">Paid @(_order.PaidAtUtc is { } paid ? Format.When(paid) : "")</p>
                     <a class="btn btn-accent btn-block" href="tickets">View my tickets</a>
