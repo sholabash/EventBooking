@@ -1,0 +1,127 @@
+@* The squad's group chat. Shows messages plus automatic updates ("Tunde claimed a ticket", "Ada paid").
+   New items are fetched every 4 seconds while the page is open. *@
+@implements IAsyncDisposable
+@inject ApiClient Api
+
+<div class="card squad-chat">
+    <div class="row-between">
+        <h2>💬 Squad chat</h2>
+        <span class="muted small">Only people in this squad can see this</span>
+    </div>
+    <Alert Message="@_error" />
+
+    <div class="chat">
+        @if (_items.Count == 0)
+        {
+            <p class="muted small">Loading…</p>
+        }
+        @foreach (var i in _items)
+        {
+            if (i.Kind == "message")
+            {
+                <div class="@($"chat-msg {(i.IsMine ? "mine" : "")}")">
+                    <div class="chat-meta">
+                        <strong>@i.FirstName</strong>
+                        @if (i.IsLeader) { <span class="tag tag-hot">Leader</span> }
+                        <span class="muted small">@i.AtUtc.ToLocalTime().ToString("h:mm tt")</span>
+                    </div>
+                    <div class="chat-body">@(i.Body ?? "This message was deleted.")</div>
+                </div>
+            }
+            else
+            {
+                <div class="@($"chat-event chat-event-{i.Kind}")">
+                    <span>@EventIcon(i.Kind)</span>
+                    <span><strong>@(i.IsMine ? "You" : i.FirstName)</strong> @i.Body</span>
+                    <span class="muted small">@i.AtUtc.ToLocalTime().ToString("h:mm tt")</span>
+                </div>
+            }
+        }
+    </div>
+
+    <form class="chat-form" @onsubmit="SendAsync" @onsubmit:preventDefault>
+        <input class="input" maxlength="1000" placeholder="Message your squad…" @bind="_draft" @bind:event="oninput" />
+        <button class="btn btn-accent" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_draft))">Send</button>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+
+    private readonly List<SquadChatItem> _items = new();
+    private string _draft = "";
+    private bool _busy;
+    private string? _error;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync(full: true);
+        if (_timer is null)
+        {
+            _timer = new PeriodicTimer(TimeSpan.FromSeconds(4));
+            _cts = new CancellationTokenSource();
+            _ = PollAsync(_cts.Token);
+        }
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(ct))
+            {
+                await LoadAsync(full: false);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadAsync(bool full)
+    {
+        try
+        {
+            var after = full || _items.Count == 0 ? (DateTime?)null : _items.Max(i => i.AtUtc);
+            var chat = await Api.GetSquadChatAsync(Code, after);
+            if (full) _items.Clear();
+            foreach (var i in chat.Items)
+                if (_items.All(x => x.Id != i.Id)) _items.Add(i);
+            _items.Sort((a, b) => a.AtUtc.CompareTo(b.AtUtc));
+            _error = null;
+        }
+        catch (ApiException ex) when (full) { _error = ex.Message; }
+        catch (ApiException) { /* the next poll catches up */ }
+    }
+
+    private async Task SendAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_draft)) return;
+        _busy = true;
+        try
+        {
+            var sent = await Api.PostSquadChatAsync(Code, _draft.Trim());
+            if (_items.All(x => x.Id != sent.Id)) _items.Add(sent);
+            _draft = "";
+            _error = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private static string EventIcon(string kind) => kind switch
+    {
+        "paid" => "✅",
+        "joined" => "🎟️",
+        _ => "👯"
+    };
+
+    public ValueTask DisposeAsync()
+    {
+        _cts?.Cancel();
+        _timer?.Dispose();
+        _cts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

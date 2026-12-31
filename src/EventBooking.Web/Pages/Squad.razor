@@ -75,6 +75,15 @@ else
             </div>
         </div>
     </div>
+
+    @if (_squad.MyOrderId is not null)
+    {
+        <SquadChat Code="@_squad.Code" />
+    }
+    else if (Auth.IsLoggedIn && _squad.Open)
+    {
+        <p class="muted small">Claim a ticket to join the squad chat.</p>
+    }
 }
 
 @code {

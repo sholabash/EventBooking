@@ -168,6 +168,14 @@ public sealed record SquadResponse(
     int TotalTickets, int PaidTickets, int ClaimedTickets, int OpenShares,
     IReadOnlyList<SquadMemberResponse> Members, Guid? MyOrderId);
 
+/// <summary>
+/// One line in a squad's group chat: a message, or an automatic update
+/// (Kind = "message", "started", "joined" or "paid").
+/// </summary>
+public sealed record SquadChatItem(string Id, string Kind, string FirstName, bool IsLeader, bool IsMine, string? Body, DateTime AtUtc);
+
+public sealed record SquadChatResponse(string Code, bool CanChat, IReadOnlyList<SquadChatItem> Items);
+
 public sealed record PaymentStartResponse(string AuthorizationUrl, bool CompletedWithoutPayment);
 
 /// <summary>Result of checking a payment: Paid, or why not.</summary>

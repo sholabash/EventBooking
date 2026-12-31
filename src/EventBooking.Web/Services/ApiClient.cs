@@ -154,6 +154,13 @@ public sealed class ApiClient(HttpClient http, AuthState auth, NavigationManager
     public Task<OrderResponse> JoinSquadAsync(string code) =>
         SendAsync<OrderResponse>(HttpMethod.Post, $"api/squads/{Uri.EscapeDataString(code)}/join");
 
+    public Task<SquadChatResponse> GetSquadChatAsync(string code, DateTime? afterUtc = null) =>
+        SendAsync<SquadChatResponse>(HttpMethod.Get,
+            $"api/squads/{Uri.EscapeDataString(code)}/chat{(afterUtc is { } a ? "?after=" + Uri.EscapeDataString(a.ToString("O")) : "")}");
+
+    public Task<SquadChatItem> PostSquadChatAsync(string code, string body) =>
+        SendAsync<SquadChatItem>(HttpMethod.Post, $"api/squads/{Uri.EscapeDataString(code)}/chat", new PostMessageRequest { Body = body });
+
     // ---------- Fair resale ----------
     public Task<ResaleActionResponse> ListForResaleAsync(Guid ticketId) =>
         SendAsync<ResaleActionResponse>(HttpMethod.Post, $"api/tickets/{ticketId}/resale");

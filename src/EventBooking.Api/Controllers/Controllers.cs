@@ -179,6 +179,15 @@ public sealed class SquadsController(SquadService squads) : ControllerBase
     /// <summary>Claims one share: a Pending order for one ticket, in my name, held until the squad's deadline.</summary>
     [HttpPost("{code}/join")]
     public Task<OrderResponse> Join([StringLength(20)] string code, CancellationToken ct) => squads.JoinAsync(code, ct);
+
+    /// <summary>The squad's group chat with join/payment updates. ?after=... for new items only.</summary>
+    [HttpGet("{code}/chat")]
+    public Task<SquadChatResponse> Chat([StringLength(20)] string code, CancellationToken ct, [FromQuery] DateTime? after = null) =>
+        squads.GetChatAsync(code, after is { } a ? DateTime.SpecifyKind(a.ToUniversalTime(), DateTimeKind.Utc) : null, ct);
+
+    [HttpPost("{code}/chat")]
+    public Task<SquadChatItem> PostChat([StringLength(20)] string code, PostMessageRequest request, CancellationToken ct) =>
+        squads.PostChatAsync(code, request.Body, ct);
 }
 
 /// <summary>Fair resale: face value only, waitlist first.</summary>

@@ -35,7 +35,7 @@ else
             }
             @if (_squad is not null && !_order.IsSquadLeader)
             {
-                <div class="alert alert-success">👯 You're in @_squad.LeaderFirstName's squad. Pay your own share below.</div>
+                <div class="alert alert-success">👯 You're in @_squad.LeaderFirstName's squad. Pay your own share below. <a href="@($"squad/{_squad.Code}")">Open the squad chat</a></div>
             }
 
             <table class="table">
@@ -66,7 +66,7 @@ else
                     </div>
                     <div class="share-row">
                         <a class="btn btn-whatsapp" href="@WhatsAppLink" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
-                        <a class="btn btn-light" href="@($"squad/{_squad.Code}")">Open squad page</a>
+                        <a class="btn btn-light" href="@($"squad/{_squad.Code}")">Open squad page &amp; chat</a>
                     </div>
                     <p class="muted small">@_squad.ClaimedTickets claimed · @_squad.PaidTickets of @_squad.TotalTickets paid · @_squad.OpenShares still open</p>
                 </div>

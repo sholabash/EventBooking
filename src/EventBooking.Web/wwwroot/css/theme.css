@@ -212,3 +212,9 @@ h1:focus-visible { outline: none; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Squad chat ---------- */
+.squad-chat { margin-top: 20px; }
+.chat-event { align-self: center; display: flex; gap: 8px; align-items: center; font-size: 13px; color: #3A3D55;
+    background: #fff; border: 1px dashed #C9CCDA; border-radius: 999px; padding: 5px 14px; }
+.chat-event-paid { border-style: solid; border-color: #A7E3C9; background: #EEFAF4; color: #08704D; }
