@@ -12,6 +12,7 @@
 </div>
 
 <Alert Message="@_error" />
+<Alert Message="@_info" Success="true" />
 
 @if (_tickets is null)
 {
@@ -39,14 +40,31 @@ else
                     @if (t.Status != "Valid")
                     {
                         <span class="@($"pill pill-{t.Status.ToLowerInvariant()}")">
-                            @(t.Status == "CheckedIn" ? $"Used {(t.CheckedInAtUtc is { } at ? at.ToLocalTime().ToString("HH:mm") : "")}" : "Refunded / cancelled")
+                            @StatusText(t)
                         </span>
+                    }
+                    @if (t.StartsAtUtc > DateTime.UtcNow)
+                    {
+                        @if (t.Status == "Valid")
+                        {
+                            <button class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="() => ListAsync(t)">Can't go? Resell at face value</button>
+                        }
+                        else if (t.Status == "Listed")
+                        {
+                            <button class="btn btn-light btn-sm" disabled="@(_busy || t.ResalePending)" @onclick="() => UnlistAsync(t)">
+                                @(t.ResalePending ? "Someone is paying for it…" : "Unlist - I'm going after all")
+                            </button>
+                        }
                     }
                 </div>
                 <div class="ticket-qr">
                     @if (t.Status == "Void")
                     {
-                        <div class="qr-void">VOID</div>
+                        <div class="qr-void">@(t.Resold ? "RESOLD" : "VOID")</div>
+                    }
+                    else if (t.Status == "Listed")
+                    {
+                        <div class="qr-void qr-listed">FOR RESALE</div>
                     }
                     else if (_qr.TryGetValue(t.Id, out var src))
                     {
@@ -65,7 +83,51 @@ else
 @code {
     private List<TicketResponse>? _tickets;
     private readonly Dictionary<Guid, string> _qr = new();
-    private string? _error;
+    private string? _error, _info;
+    private bool _busy;
+
+    private static string StatusText(TicketResponse t) => t.Status switch
+    {
+        "CheckedIn" => $"Used {(t.CheckedInAtUtc is { } at ? at.ToLocalTime().ToString("HH:mm") : "")}",
+        "Listed" => "Listed for resale at face value",
+        "Void" when t.Resold => "Resold - your money is on its way back",
+        _ => "Refunded / cancelled"
+    };
+
+    private async Task ListAsync(TicketResponse t)
+    {
+        _busy = true;
+        _error = _info = null;
+        try
+        {
+            var result = await Api.ListForResaleAsync(t.Id);
+            _info = result.Message;
+            await ReloadAsync();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task UnlistAsync(TicketResponse t)
+    {
+        _busy = true;
+        _error = _info = null;
+        try
+        {
+            var result = await Api.UnlistAsync(t.Id);
+            _info = result.Message;
+            await ReloadAsync();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _tickets = await Api.GetTicketsAsync();
+        foreach (var t in _tickets.Where(t => t.Status is "Valid" or "CheckedIn" && !_qr.ContainsKey(t.Id)))
+            _qr[t.Id] = await Api.GetTicketQrDataUrlAsync(t.Id);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -75,7 +137,7 @@ else
             _tickets = await Api.GetTicketsAsync();
             StateHasChanged(); // show the list first, then fill in the QR images one by one
 
-            foreach (var t in _tickets.Where(t => t.Status != "Void"))
+            foreach (var t in _tickets.Where(t => t.Status is "Valid" or "CheckedIn"))
             {
                 _qr[t.Id] = await Api.GetTicketQrDataUrlAsync(t.Id);
                 StateHasChanged();

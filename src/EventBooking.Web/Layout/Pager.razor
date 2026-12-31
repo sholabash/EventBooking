@@ -1,0 +1,19 @@
+@* Previous / next for a PagedResult. *@
+@typeparam T
+@if (Result.TotalCount > Result.PageSize)
+{
+    <div class="pager">
+        <button class="btn btn-light" disabled="@(Result.Page <= 1)" @onclick="() => OnPage.InvokeAsync(Result.Page - 1)">Previous</button>
+        <span class="muted small">Page @Result.Page of @((Result.TotalCount + Result.PageSize - 1) / Result.PageSize) · @Result.TotalCount total</span>
+        <button class="btn btn-light" disabled="@(Result.Page * Result.PageSize >= Result.TotalCount)" @onclick="() => OnPage.InvokeAsync(Result.Page + 1)">Next</button>
+    </div>
+}
+else
+{
+    <p class="muted small">@Result.TotalCount total</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public PagedResult<T> Result { get; set; } = default!;
+    [Parameter] public EventCallback<int> OnPage { get; set; }
+}

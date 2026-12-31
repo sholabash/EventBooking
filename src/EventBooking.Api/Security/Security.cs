@@ -31,12 +31,14 @@ public sealed class JwtOptions
 public static class AuthPolicies
 {
     public const string Organizer = "organizer";
+    public const string Admin = "admin";
     public const string RoleClaim = "role";
 }
 
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
+    public const string Partner = "partner";
 }
 
 public static class CorsPolicies

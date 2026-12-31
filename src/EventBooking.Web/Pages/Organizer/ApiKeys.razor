@@ -1,0 +1,130 @@
+@* Partner API keys: let partner websites list your events. Read-only; buyers pay on Bash Event. *@
+@page "/organizer/api-keys"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+<PageTitle>Partner API · Bash Event</PageTitle>
+
+<a class="back" href="organizer">← Your events</a>
+<div class="page-head">
+    <h1>🔑 Partner API</h1>
+    <p class="muted">Let a partner's website or app show your events and live ticket availability. Read-only: buyers are sent to your Bash Event page to pay.</p>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_created is not null)
+{
+    <div class="card alert-success-card">
+        <h2>Your new key - copy it now</h2>
+        <p class="muted small">For your security we only show it once. If you lose it, revoke it and create a new one.</p>
+        <div class="share-link"><code>@_created.Secret</code></div>
+        <div class="share-row">
+            <button class="btn btn-accent" @onclick="CopyAsync">@(_copied ? "✓ Copied" : "Copy key")</button>
+            <button class="btn btn-ghost" @onclick="() => _created = null">I've saved it</button>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <h2>Create a key</h2>
+    <div class="row">
+        <input class="input" maxlength="60" placeholder="Who is it for? e.g. lagosnightlife.ng" @bind="_name" @bind:event="oninput" />
+        <button class="btn btn-accent" disabled="@(_busy || string.IsNullOrWhiteSpace(_name))" @onclick="CreateAsync">Create key</button>
+    </div>
+</div>
+
+@if (_keys is { Count: > 0 })
+{
+    <div class="card">
+        <h2>Your keys</h2>
+        <table class="table">
+            <thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var k in _keys)
+                {
+                    <tr>
+                        <td>@k.Name</td>
+                        <td><code>@k.Prefix…</code></td>
+                        <td>@k.CreatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+                        <td>@(k.LastUsedAtUtc is { } used ? used.ToLocalTime().ToString("d MMM, HH:mm") : "Never")</td>
+                        <td class="num">
+                            @if (k.Active)
+                            {
+                                <button class="btn btn-ghost-danger btn-sm" disabled="@_busy" @onclick="() => RevokeAsync(k)">Revoke</button>
+                            }
+                            else
+                            {
+                                <span class="pill pill-cancelled">Revoked</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="card">
+    <h2>How partners use it</h2>
+    <p class="muted small">Send the key in the <code>X-Api-Key</code> header. Limit: 120 requests a minute.</p>
+    <pre class="code-block">GET @(ApiBase)api/partner/v1/events            → your upcoming events
+GET @(ApiBase)api/partner/v1/events/{id}       → one event with tiers, availability and its checkout page
+GET @(ApiBase)api/partner/v1/events/{id}/sales → sales summary
+
+curl -H "X-Api-Key: be_..." @(ApiBase)api/partner/v1/events</pre>
+</div>
+
+@code {
+    private List<ApiKeyResponse>? _keys;
+    private CreatedApiKeyResponse? _created;
+    private string _name = "";
+    private bool _busy, _copied;
+    private string? _error;
+
+    private string ApiBase => new Uri(Api.CalendarUrl(Guid.Empty)).GetLeftPart(UriPartial.Authority) + "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsOrganizer) { Navigation.NavigateTo("login?returnUrl=organizer/api-keys"); return; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try { _keys = await Api.GetApiKeysAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            _created = await Api.CreateApiKeyAsync(_name.Trim());
+            _copied = false;
+            _name = "";
+            await LoadAsync();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task RevokeAsync(ApiKeyResponse key)
+    {
+        _busy = true;
+        try { await Api.RevokeApiKeyAsync(key.Id); await LoadAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (_created is null) return;
+        try { await Js.InvokeVoidAsync("navigator.clipboard.writeText", _created.Secret); _copied = true; }
+        catch (JSException) { _error = "Couldn't copy automatically - select the key and copy it."; }
+    }
+}

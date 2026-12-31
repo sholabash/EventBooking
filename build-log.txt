@@ -1,0 +1,451 @@
+STARTED Thu 12/31/2026 10:05:46.07 
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:47.54
+BUILD_EXIT=0 
+---- migration check ---- 
+Tool 'dotnet-ef' (version '10.0.0') was restored. Available commands: dotnet-ef
+
+Restore was successful.
+No changes have been made to the model since the last migration.
+MIGRATION_CHECK_EXIT=0 
+---- docker ---- 
+
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+DOCKER_EXIT=1 
+---- tests ---- 
+Test run for C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\bin\Debug\net10.0\EventBooking.IntegrationTests.dll (.NETCoreApp,Version=v10.0)
+Test run for C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.UnitTests\bin\Debug\net10.0\EventBooking.UnitTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:01.47]   Discovering: EventBooking.UnitTests
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.0.2+dd36e86129 (64-bit .NET 10.0.16)
+[xUnit.net 00:00:01.87]   Discovered:  EventBooking.UnitTests
+[xUnit.net 00:00:01.99]   Starting:    EventBooking.UnitTests
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Photo_TypeComesFromTheFileItself(data: [255, 216, 255, 224, 0, ···], expected: "image/jpeg") [454 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Photo_TypeComesFromTheFileItself(data: [82, 73, 70, 70, 0, ···], expected: "image/webp") [< 1 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Photo_TypeComesFromTheFileItself(data: [137, 80, 78, 71, 13, ···], expected: "image/png") [< 1 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.ApiKey_StoresOnlyAHash_AndCanBeRevoked [6 ms]
+  Passed EventBooking.UnitTests.AccountTests.ResetSecrets_AreRandom_AndUrlSafe [474 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.WhatToExpect_HasALengthLimit [4 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.ListedTicket_CantBeUsedAtTheDoor [480 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resale_UnpaidReservation_OpensTheListingAgain [1 ms]
+  Passed EventBooking.UnitTests.AdminRulesTests.Admin_CanBeGivenAndTakenAway [485 ms]
+  Passed EventBooking.UnitTests.AdminRulesTests.Event_CanBeFeatured [1 ms]
+  Passed EventBooking.UnitTests.AdminRulesTests.Suspension_CanBeLifted [1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SplitShare_LeaderCantClaimTheirOwnSquad [10 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.StartSquad_ExtendsTheHold_AndSetsTheCode [1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.StartSquad_NeedsAtLeastTwoTickets [< 1 ms]
+  Passed EventBooking.UnitTests.AccountTests.GoogleLink_CantBeSwappedToAnotherGoogleAccount [29 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Referral_CantReferYourself_AndIsSetOnce [30 ms]
+  Passed EventBooking.UnitTests.AccountTests.GoogleAccount_HasNoPassword_UntilOneIsSet [1 ms]
+  Passed EventBooking.UnitTests.AccountTests.ResetToken_StoresOnlyAHash_WorksOnce_AndExpires [5 ms]
+  Passed EventBooking.UnitTests.AccountTests.EveryAccount_CanHostEvents [< 1 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.ChatMessage_MustHaveText_AndALimit [11 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Event_DefaultsToOther_AndCanBeCategorised [24 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resale_CantUnlist_WhileSomeoneIsPaying [1 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Photo_RejectsNonImages_AndHugeFiles [1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resold_VoidsTheSellersTicket_AndPayoutRunsOnce [3 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.NewEvent_StartsItsOwnSeries [8 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.Complimentary_IsFree_AndTieredOnly [10 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.ApiKeys_AreUnique [2 ms]
+  Passed EventBooking.UnitTests.DomainTests.Order_TotalsTheLines_WithPricesCopiedFromTiers [543 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SplitShare_MovesOneTicket_AndKeepsTotalsRight [18 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SplitShare_IsClosed_AfterTheHoldEnds [< 1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resale_ListingCantBeReservedTwice [< 1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SplitShare_AlwaysLeavesTheLeaderOneTicket [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Waitlist_CantOfferTwice [4 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.FailedPayout_CanBeRetried [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.VoidTicket_IsRefusedAtTheDoor [1 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SplitShare_IsClosed_OnceTheLeaderStartsPaying [2 ms]
+  Passed EventBooking.UnitTests.DomainTests.Order_CanOnlyBePaidOnce [2 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.SquadCodes_AreRandom_AndReadable [2 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.ResaleBuyer_CantRefund_ButSellerFullRefundIsReduced [2 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resale_IsAtFaceValue_AndGivesTheBuyerAPendingOrder [2 ms]
+  Passed EventBooking.UnitTests.DomainTests.Amounts_ConvertToKobo(naira: "12345.67", kobo: 1234567) [8 ms]
+  Passed EventBooking.UnitTests.SquadAndResaleTests.Resale_SellerCantBuyTheirOwnTicket [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Amounts_ConvertToKobo(naira: "1500", kobo: 150000) [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Amounts_ConvertToKobo(naira: "0.5", kobo: 50) [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.DuplicateTierNames_AreRejected [123 ms]
+  Passed EventBooking.UnitTests.DomainTests.UnpaidOrder_CantBeRefunded [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Publish_WithoutTiers_IsRejected [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Event_EndingBeforeItStarts_IsRejected [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Order_MoreThanTenTickets_IsRejected [< 1 ms]
+  Passed EventBooking.UnitTests.CommunityAndHostToolsTests.NextEdition_KeepsTheSeries_AndCopiesDetailsAndTiers [147 ms]
+  Passed EventBooking.UnitTests.DomainTests.Waitlist_Waiting_Offered_Converted [7 ms]
+  Passed EventBooking.UnitTests.DomainTests.Order_ForADraftEvent_IsRejected [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Event_IsOnSale_OnlyWhilePublishedAndUpcoming [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Event_InThePast_IsRejected [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.SeatSection_CreatesEverySeat_AndSetsTierCapacity [11 ms]
+  Passed EventBooking.UnitTests.DomainTests.Tiers_CantChange_AfterPublishing [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Ticket_CanBeCheckedInOnlyOnce [2 ms]
+  Passed EventBooking.UnitTests.DomainTests.Waitlist_QuantityMustBeOneToFour(quantity: 0) [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Waitlist_QuantityMustBeOneToFour(quantity: 5) [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.PaystackSignature_AcceptsTheRealOne_AndRejectsATamperedBody [215 ms]
+  Passed EventBooking.UnitTests.DomainTests.SeatSection_RefusesDuplicateSeats [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Refund_ClosesTwentyFourHoursBeforeTheEvent_ExceptForTheOrganizer [1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Seats_CantBeAddedToATieredEvent [< 1 ms]
+  Passed EventBooking.UnitTests.DomainTests.Order_ExpiresOnlyAfterTheHoldEnds [1 ms]
+[xUnit.net 00:00:03.15]   Finished:    EventBooking.UnitTests
+  Passed EventBooking.UnitTests.DomainTests.TicketCodes_AreReadable_AndUnique [119 ms]
+
+Test Run Successful.
+Total tests: 65
+     Passed: 65
+ Total time: 10.9673 Seconds
+[xUnit.net 00:00:02.24]   Discovering: EventBooking.IntegrationTests
+[xUnit.net 00:00:02.41]   Discovered:  EventBooking.IntegrationTests
+[xUnit.net 00:00:02.49]   Starting:    EventBooking.IntegrationTests
+[xUnit.net 00:00:04.31]     EventBooking.IntegrationTests.BookingApiTests.CheckIn_AdmitsOnce_ThenSaysAlreadyUsed [FAIL]
+[xUnit.net 00:00:04.31]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.31]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.31]       Stack Trace:
+[xUnit.net 00:00:04.31]         
+[xUnit.net 00:00:04.32]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.32]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.32]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.32]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.32]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.32]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.32]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.32]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.32]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.37]     EventBooking.IntegrationTests.BookingApiTests.ForgotPassword_AnswersTheSame_ForUnknownEmails_AndBadTokensAreRejected [FAIL]
+[xUnit.net 00:00:04.37]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.37]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.37]       Stack Trace:
+[xUnit.net 00:00:04.37]         
+[xUnit.net 00:00:04.37]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.37]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.37]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.37]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.37]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.37]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.37]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.37]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.37]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.38]     EventBooking.IntegrationTests.BookingApiTests.CancellingTheEvent_RefundsEveryone [FAIL]
+[xUnit.net 00:00:04.38]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.38]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.38]       Stack Trace:
+[xUnit.net 00:00:04.38]         
+[xUnit.net 00:00:04.38]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.38]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.38]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.38]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.38]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.38]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.38]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.38]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.38]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.39]     EventBooking.IntegrationTests.BookingApiTests.TwentyBuyersRacingForFiveTickets_ExactlyFiveWin [FAIL]
+[xUnit.net 00:00:04.39]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.39]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.39]       Stack Trace:
+[xUnit.net 00:00:04.39]         
+[xUnit.net 00:00:04.39]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.39]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.39]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.39]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.39]     EventBooking.IntegrationTests.BookingApiTests.BuyTickets_PayWithSimulatedCheckout_GetTicketsWithQrCodes [FAIL]
+[xUnit.net 00:00:04.39]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.39]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.39]       Stack Trace:
+[xUnit.net 00:00:04.39]         
+[xUnit.net 00:00:04.39]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.39]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.39]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.39]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.39]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.40]     EventBooking.IntegrationTests.BookingApiTests.Refund_GivesTheTicketToTheWaitlist_WhoCanThenPay [FAIL]
+[xUnit.net 00:00:04.40]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.40]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.40]       Stack Trace:
+[xUnit.net 00:00:04.40]         
+[xUnit.net 00:00:04.40]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.40]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.40]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.40]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.40]     EventBooking.IntegrationTests.BookingApiTests.EveryUser_CanHostEvents_ButVisitorsMustSignIn [FAIL]
+[xUnit.net 00:00:04.40]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.40]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.40]       Stack Trace:
+[xUnit.net 00:00:04.40]         
+[xUnit.net 00:00:04.40]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.40]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.40]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.40]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.40]     EventBooking.IntegrationTests.BookingApiTests.SameIdempotencyKeyTwice_HoldsTicketsOnce [FAIL]
+[xUnit.net 00:00:04.40]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.40]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.40]       Stack Trace:
+[xUnit.net 00:00:04.40]         
+[xUnit.net 00:00:04.40]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.40]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.41]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.41]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.41]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.41]     EventBooking.IntegrationTests.BookingApiTests.UnpaidHold_ExpiresAndTheTicketsComeBack [FAIL]
+[xUnit.net 00:00:04.41]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.41]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.41]       Stack Trace:
+[xUnit.net 00:00:04.41]         
+[xUnit.net 00:00:04.41]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.41]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.41]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.41]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.42]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.42]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.42]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.42]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.42]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.CheckIn_AdmitsOnce_ThenSaysAlreadyUsed [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.ForgotPassword_AnswersTheSame_ForUnknownEmails_AndBadTokensAreRejected [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.CancellingTheEvent_RefundsEveryone [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.TwentyBuyersRacingForFiveTickets_ExactlyFiveWin [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.BuyTickets_PayWithSimulatedCheckout_GetTicketsWithQrCodes [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.Refund_GivesTheTicketToTheWaitlist_WhoCanThenPay [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.EveryUser_CanHostEvents_ButVisitorsMustSignIn [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.SameIdempotencyKeyTwice_HoldsTicketsOnce [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.UnpaidHold_ExpiresAndTheTicketsComeBack [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.45]     EventBooking.IntegrationTests.BookingApiTests.SeatMap_TwoPeopleCantHoldTheSameSeat [FAIL]
+[xUnit.net 00:00:04.45]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.45]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.45]       Stack Trace:
+[xUnit.net 00:00:04.45]         
+[xUnit.net 00:00:04.45]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.45]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.45]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.45]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.45]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.45]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.45]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.45]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.45]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.45]     EventBooking.IntegrationTests.BookingApiTests.DeclinedPayment_IssuesNoTickets [FAIL]
+[xUnit.net 00:00:04.45]       Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+[xUnit.net 00:00:04.45]       ---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+[xUnit.net 00:00:04.46]       Stack Trace:
+[xUnit.net 00:00:04.46]         
+[xUnit.net 00:00:04.46]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:04.46]         /_/src/Testcontainers/Guard.Null.cs(62,0): at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause)
+[xUnit.net 00:00:04.46]         /_/src/Testcontainers/Builders/AbstractBuilder`4.cs(145,0): at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate()
+[xUnit.net 00:00:04.46]         /_/src/Testcontainers/Builders/ContainerBuilder`3.cs(405,0): at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate()
+[xUnit.net 00:00:04.46]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(101,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate()
+[xUnit.net 00:00:04.46]         /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs(75,0): at Testcontainers.PostgreSql.PostgreSqlBuilder.Build()
+[xUnit.net 00:00:04.46]         C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs(9,0): at EventBooking.IntegrationTests.ApiFactory..ctor()
+[xUnit.net 00:00:04.46]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.46]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.48]   Finished:    EventBooking.IntegrationTests
+  Failed EventBooking.IntegrationTests.BookingApiTests.SeatMap_TwoPeopleCantHoldTheSameSeat [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed EventBooking.IntegrationTests.BookingApiTests.DeclinedPayment_IssuesNoTickets [1 ms]
+  Error Message:
+   Class fixture type 'EventBooking.IntegrationTests.ApiFactory' threw in its constructor
+---- System.ArgumentException : Docker is either not running or misconfigured. Please ensure that Docker is running and that the endpoint is properly configured. You can customize your configuration using either the environment variables or the ~/.testcontainers.properties file. For more information, visit:
+https://dotnet.testcontainers.org/custom_configuration/ (Parameter 'DockerEndpointAuthConfig')
+  Stack Trace:
+  
+----- Inner Stack Trace -----
+   at DotNet.Testcontainers.Guard.ThrowIf[TType](ArgumentInfo`1& argument, Func`2 condition, Func`2 ifClause) in /_/src/Testcontainers/Guard.Null.cs:line 62
+   at DotNet.Testcontainers.Builders.AbstractBuilder`4.Validate() in /_/src/Testcontainers/Builders/AbstractBuilder`4.cs:line 145
+   at DotNet.Testcontainers.Builders.ContainerBuilder`3.Validate() in /_/src/Testcontainers/Builders/ContainerBuilder`3.cs:line 405
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Validate() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 101
+   at Testcontainers.PostgreSql.PostgreSqlBuilder.Build() in /_/src/Testcontainers.PostgreSql/PostgreSqlBuilder.cs:line 75
+   at EventBooking.IntegrationTests.ApiFactory..ctor() in C:\Users\sholabash\source\repos\EventBooking\tests\EventBooking.IntegrationTests\ApiFactory.cs:line 9
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Constructor(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Test Run Failed.
+Total tests: 11
+     Failed: 11
+ Total time: 15.1914 Seconds
+TEST_EXIT=1 
+DONE Thu 12/31/2026 10:07:33.14 

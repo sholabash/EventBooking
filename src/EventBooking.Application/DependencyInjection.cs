@@ -13,6 +13,13 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<InventoryReleaser>();
         services.AddScoped<OrderService>();
+        services.AddScoped<SquadService>();
+        services.AddScoped<ResaleService>();
+        services.AddScoped<ResalePayouts>();
+        services.AddScoped<CommunityService>();
+        services.AddScoped<HostToolsService>();
+        services.AddScoped<PartnerService>();
+        services.AddScoped<AdminService>();
         services.AddScoped<OrganizerService>();
         services.AddScoped<TicketService>();
         services.AddScoped<WaitlistService>();

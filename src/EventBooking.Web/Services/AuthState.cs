@@ -19,8 +19,11 @@ public sealed class AuthState(IJSRuntime js)
     public string FirstName => FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
     public bool IsLoggedIn => _session is not null && _session.ExpiresAtUtc > DateTime.UtcNow;
 
-    /// <summary>Only shows or hides menus. The API enforces the real rule (403 for attendees).</summary>
-    public bool IsOrganizer => IsLoggedIn && _session!.Role is "Organizer" or "Admin";
+    /// <summary>Everyone who is signed in can host events (shows the "Host" menu).</summary>
+    public bool IsOrganizer => IsLoggedIn;
+
+    /// <summary>Shows the Admin menu. The API checks the role in the token on every admin call.</summary>
+    public bool IsAdmin => IsLoggedIn && _session!.Role == "Admin";
 
     public event Action? Changed;
 

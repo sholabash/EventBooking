@@ -10,6 +10,7 @@ public sealed class Event
 {
     public const int MaxTitleLength = 120;
     public const int MaxDescriptionLength = 4000;
+    public const int MaxWhatToExpectLength = 2000;
 
     private readonly List<TicketTier> _tiers = [];
 
@@ -22,6 +23,22 @@ public sealed class Event
     public DateTime StartsAtUtc { get; private set; }
     public DateTime EndsAtUtc { get; private set; }
     public SeatingMode SeatingMode { get; private set; }
+    public EventCategory Category { get; private set; } = EventCategory.Other;
+
+    /// <summary>
+    /// Editions of the same event share a series. The community (followers + chat) belongs to the
+    /// series, so it carries over when the organizer runs the event again.
+    /// </summary>
+    public Guid SeriesId { get; private set; }
+    public Guid? PreviousEditionId { get; private set; }
+
+    /// <summary>Picked by an admin to show in the "Featured" row on the home page.</summary>
+    public bool IsFeatured { get; private set; }
+
+    public void SetFeatured(bool featured) => IsFeatured = featured;
+
+    /// <summary>"What to expect": one highlight per line (line-up, dress code, parking...).</summary>
+    public string WhatToExpect { get; private set; } = string.Empty;
     public EventStatus Status { get; private set; }
     public string Currency { get; private set; } = "NGN";
     public DateTime CreatedAtUtc { get; private set; }
@@ -40,9 +57,11 @@ public sealed class Event
         if (!Enum.IsDefined(seatingMode))
             throw new DomainException("Seating mode must be Tiered or Reserved.");
 
+        var id = Guid.CreateVersion7();
         var e = new Event
         {
-            Id = Guid.CreateVersion7(),
+            Id = id,
+            SeriesId = id,
             OrganizerId = organizerId,
             SeatingMode = seatingMode,
             Status = EventStatus.Draft,
@@ -138,6 +157,42 @@ public sealed class Event
 
         Status = EventStatus.Published;
         PublishedAtUtc = nowUtc;
+    }
+
+    public void SetWhatToExpect(string? text)
+    {
+        text = text?.Trim() ?? "";
+        if (text.Length > MaxWhatToExpectLength)
+            throw new DomainException($"'What to expect' can be at most {MaxWhatToExpectLength} characters.");
+        WhatToExpect = text;
+    }
+
+    /// <summary>
+    /// Runs the event again: a new draft with the same details, category and ticket tiers, in the
+    /// same series - so everyone who followed or chatted in the last edition is already there.
+    /// Reserved events copy their tiers; the organizer adds the seat sections again.
+    /// </summary>
+    public static Event NextEditionOf(Event previous, DateTime startsAtUtc, DateTime endsAtUtc, DateTime nowUtc)
+    {
+        var next = Create(previous.OrganizerId, previous.Title, previous.Description, previous.Venue, previous.City,
+            startsAtUtc, endsAtUtc, previous.SeatingMode, nowUtc);
+        next.SeriesId = previous.SeriesId;
+        next.PreviousEditionId = previous.Id;
+        next.Category = previous.Category;
+        next.WhatToExpect = previous.WhatToExpect;
+        next.Currency = previous.Currency;
+
+        foreach (var tier in previous.Tiers.OrderBy(t => t.SortOrder))
+            next.AddTier(tier.Name, tier.Price, previous.SeatingMode == SeatingMode.Tiered ? tier.Capacity : 0);
+
+        return next;
+    }
+
+    public void SetCategory(EventCategory category)
+    {
+        if (!Enum.IsDefined(category))
+            throw new DomainException("Unknown category.");
+        Category = category;
     }
 
     public void Cancel()

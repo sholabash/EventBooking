@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject AuthState Auth
 @inject NavigationManager Navigation
+@inject IJSRuntime Js
 
 <PageTitle>@(_event?.Title ?? "Event") · Bash Event</PageTitle>
 
@@ -17,18 +18,48 @@ else
 {
     <section class="event-hero">
         <div>
+            <span class="tag">@Categories.Of(_event.Category).Emoji @Categories.Of(_event.Category).Label</span>
             <span class="tag">@(_event.SeatingMode == "Reserved" ? "Reserved seating" : "General admission")</span>
             @if (_event.Status != "Published") { <span class="tag tag-sold">@_event.Status</span> }
             <h1>@_event.Title</h1>
             <p class="event-meta">📅 @Format.When(_event.StartsAtUtc)</p>
             <p class="event-meta">📍 @_event.Venue, @_event.City</p>
+            <div class="share-row">
+                <a class="btn btn-ghost-light" href="@Api.CalendarUrl(_event.Id)" download>📅 Add to calendar</a>
+                <a class="btn btn-ghost-light" href="@GoogleCalendarLink" target="_blank" rel="noopener noreferrer">Google Calendar</a>
+                <a class="btn btn-ghost-light" href="@WhatsAppShare" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+                <a class="btn btn-ghost-light" href="@XShare" target="_blank" rel="noopener noreferrer">Share on X</a>
+                <button class="btn btn-ghost-light" @onclick="CopyLinkAsync">@(_copied ? "✓ Link copied" : "🔗 Copy link")</button>
+            </div>
+            @if (_event.Followers > 0) { <p class="event-meta">👥 @_event.Followers following</p> }
         </div>
     </section>
+
+    @if (_event.PhotoIds is { Count: > 0 } photos)
+    {
+        <div class="gallery">
+            @foreach (var id in photos)
+            {
+                <img src="@Api.PhotoUrl(_event.Id, id)" alt="Photo of @_event.Title" loading="lazy" />
+            }
+        </div>
+    }
 
     <div class="event-layout">
         <div class="card">
             <h2>About this event</h2>
             <p class="description">@(string.IsNullOrWhiteSpace(_event.Description) ? "No description yet." : _event.Description)</p>
+
+            @if (!string.IsNullOrWhiteSpace(_event.WhatToExpect))
+            {
+                <h2>What to expect</h2>
+                <ul class="expect-list">
+                    @foreach (var line in _event.WhatToExpect.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        <li>@line.TrimStart('-', '•', '*', ' ')</li>
+                    }
+                </ul>
+            }
         </div>
 
         <div class="card buy-card">
@@ -52,7 +83,13 @@ else
                         </div>
                         @if (tier.SoldOut)
                         {
-                            <button class="btn btn-light" disabled="@_busy" @onclick="() => JoinWaitlistAsync(tier)">Join waitlist</button>
+                            <div class="sold-out-actions">
+                                @if (tier.ResaleAvailable > 0)
+                                {
+                                    <button class="btn btn-accent" disabled="@_busy" @onclick="() => BuyResaleAsync(tier)">🔁 Fan resale (@tier.ResaleAvailable)</button>
+                                }
+                                <button class="btn btn-light" disabled="@_busy" @onclick="() => JoinWaitlistAsync(tier)">Join waitlist</button>
+                            </div>
                         }
                         else
                         {
@@ -105,6 +142,11 @@ else
                         <div class="waitlist-hint">
                             @foreach (var t in _seats.Tiers.Where(t => t.SoldOut))
                             {
+                                var resale = _event.Tiers.FirstOrDefault(x => x.Id == t.Id)?.ResaleAvailable ?? 0;
+                                @if (resale > 0)
+                                {
+                                    <button class="btn btn-accent" disabled="@_busy" @onclick="() => BuyResaleAsync(t)">🔁 Fan resale · @t.Name (@resale)</button>
+                                }
                                 <button class="btn btn-light" disabled="@_busy" @onclick="() => JoinWaitlistAsync(t)">Join waitlist · @t.Name</button>
                             }
                         </div>
@@ -123,10 +165,15 @@ else
                         @(_busy ? "Holding…" : "Get tickets")
                     </button>
                 </div>
+                <p class="fine-print">✅ All-in prices: what you see is what you pay - no service fee at checkout.</p>
+                <p class="fine-print">👯 Going with friends? Pick everyone's tickets, then tap <strong>Split with friends</strong> - each person pays their own share.</p>
+                <p class="fine-print">🔁 Can't make it later? Resell at face value from My tickets, right up to the show.</p>
                 <p class="fine-print">Your tickets are held for 10 minutes while you pay. Max 10 per order.</p>
             }
         </div>
     </div>
+
+    <EventCommunity EventId="_event.Id" />
 }
 
 @code {
@@ -235,6 +282,55 @@ else
         {
             _busy = false;
         }
+    }
+
+    /// <summary>Fair resale: hold the oldest fan listing in this tier at face value, then pay as usual.</summary>
+    private async Task BuyResaleAsync(TierResponse tier)
+    {
+        if (!RequireLogin()) return;
+
+        _busy = true;
+        _error = _info = null;
+        try
+        {
+            var order = await Api.BuyResaleAsync(EventId, tier.Id, Guid.NewGuid().ToString());
+            Navigation.NavigateTo($"orders/{order.Id}");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            await OnParametersSetAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ---------- Share + calendar ----------
+    private bool _copied;
+    private string PageUrl => $"{Navigation.BaseUri}events/{EventId}";
+
+    private string WhatsAppShare => "https://wa.me/?text=" + Uri.EscapeDataString($"{_event?.Title} 🎉 {PageUrl}");
+
+    private string XShare => "https://twitter.com/intent/tweet?text=" + Uri.EscapeDataString(_event?.Title ?? "") +
+                             "&url=" + Uri.EscapeDataString(PageUrl);
+
+    private string GoogleCalendarLink => _event is null ? "#" :
+        "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+        "&text=" + Uri.EscapeDataString(_event.Title) +
+        "&dates=" + _event.StartsAtUtc.ToString("yyyyMMdd'T'HHmmss'Z'") + "/" + _event.EndsAtUtc.ToString("yyyyMMdd'T'HHmmss'Z'") +
+        "&location=" + Uri.EscapeDataString($"{_event.Venue}, {_event.City}") +
+        "&details=" + Uri.EscapeDataString($"Tickets: {PageUrl}");
+
+    private async Task CopyLinkAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("navigator.clipboard.writeText", PageUrl);
+            _copied = true;
+        }
+        catch (JSException) { _info = PageUrl; }
     }
 
     private bool RequireLogin()

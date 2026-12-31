@@ -20,7 +20,8 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
         var revenue = await (
                 from l in db.OrderLines.AsNoTracking()
                 join o in db.Orders.AsNoTracking() on l.OrderId equals o.Id
-                where o.EventId == ev.Id && o.Status == OrderStatus.Paid
+                // Resale purchases are excluded: that money replaces what the seller got back, it isn't new revenue.
+                where o.EventId == ev.Id && o.Status == OrderStatus.Paid && o.ResaleTicketId == null
                 group l by l.TierId into g
                 select new { TierId = g.Key, Amount = g.Sum(x => x.UnitPrice * x.Quantity) })
             .ToDictionaryAsync(x => x.TierId, x => x.Amount, ct);
@@ -37,6 +38,8 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
 
         var paidOrders = await db.Orders.CountAsync(o => o.EventId == ev.Id && o.Status == OrderStatus.Paid, ct);
         var checkedIn = await db.Tickets.CountAsync(t => t.EventId == ev.Id && t.Status == TicketStatus.CheckedIn, ct);
+        var resold = await db.Tickets.CountAsync(t => t.EventId == ev.Id && t.ResoldAtUtc != null, ct);
+        var squadOrders = await db.Orders.CountAsync(o => o.EventId == ev.Id && o.SquadCode != null && o.Status == OrderStatus.Paid, ct);
 
         var tierRows = tiers.Select(t => new TierSalesResponse(
                 t.Id, t.Name, t.Price, t.Capacity, t.Sold, t.Held, Math.Max(0, t.Available),
@@ -45,7 +48,7 @@ internal sealed class DashboardQueries(AppDbContext db) : IDashboardQueries
 
         return new EventDashboardResponse(ev.Id, ev.Title, ev.Status.ToString(), ev.Currency, ev.StartsAtUtc,
             tierRows.Sum(t => t.Sold), tierRows.Sum(t => t.Capacity), tierRows.Sum(t => t.Revenue), refunded,
-            checkedIn, paidOrders, waiting.Values.Sum(), tierRows);
+            checkedIn, paidOrders, waiting.Values.Sum(), tierRows, ResoldTickets: resold, SquadOrders: squadOrders);
     }
 
     public async Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct)

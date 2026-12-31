@@ -56,6 +56,7 @@ public static class DemoDataSeeder
         var concert = Event.Create(organizer.Id, "Afrobeats Night Live",
             "A night of live Afrobeats with a full band, special guests and the best sound in Lagos.\nDoors open 6 PM. Dress code: owambe chic.",
             "Eko Convention Center, Victoria Island", "Lagos", day.AddDays(21).AddHours(18), day.AddDays(21).AddHours(23), SeatingMode.Tiered, now);
+        concert.SetCategory(EventCategory.Music);
         concert.AddTier("Regular", 15_000m, 200);
         var vip = concert.AddTier("VIP", 50_000m, 30);
         concert.AddTier("VVIP Table", 150_000m, 5);
@@ -64,6 +65,7 @@ public static class DemoDataSeeder
         var summit = Event.Create(organizer.Id, "Lagos Tech Summit 2027",
             "Talks on .NET, cloud and fintech from engineers building Africa's biggest platforms. Pick your seat - front rows sell out first.",
             "Landmark Centre, Oniru", "Lagos", day.AddDays(35).AddHours(8), day.AddDays(35).AddHours(16), SeatingMode.Reserved, now);
+        summit.SetCategory(EventCategory.Tech);
         var front = summit.AddTier("Front rows", 40_000m, 0);
         var standard = summit.AddTier("Standard", 20_000m, 0);
         var frontSeats = Seat.CreateSection(summit, front.Id, 'A', 'B', 12, new HashSet<string>());
@@ -73,6 +75,7 @@ public static class DemoDataSeeder
         var openMic = Event.Create(organizer.Id, "Freedom Park Open Mic",
             "Poetry, comedy and acoustic sets under the stars. Free entry - grab a ticket so we know you're coming.",
             "Freedom Park, Lagos Island", "Lagos", day.AddDays(10).AddHours(17), day.AddDays(10).AddHours(21), SeatingMode.Tiered, now);
+        openMic.SetCategory(EventCategory.Comedy);
         openMic.AddTier("Free entry", 0m, 100);
         openMic.Publish(now);
 

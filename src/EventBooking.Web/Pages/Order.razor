@@ -27,7 +27,15 @@ else
 
             @if (_order.IsWaitlistOffer && _order.Status == "Pending")
             {
-                <div class="alert alert-success">🎉 Good news - tickets came back and they're held for you from the waitlist.</div>
+                <div class="alert alert-success">🎉 Good news - @(_order.IsResale ? "a fan is reselling a ticket at face value" : "tickets came back") and it's held for you from the waitlist.</div>
+            }
+            else if (_order.IsResale && _order.Status == "Pending")
+            {
+                <div class="alert alert-success">🔁 Fan resale at face value - you pay exactly what they paid. You'll get a brand-new ticket code.</div>
+            }
+            @if (_squad is not null && !_order.IsSquadLeader)
+            {
+                <div class="alert alert-success">👯 You're in @_squad.LeaderFirstName's squad. Pay your own share below.</div>
             }
 
             <table class="table">
@@ -44,9 +52,33 @@ else
                     }
                 </tbody>
                 <tfoot>
-                    <tr><td colspan="3"><strong>Total</strong></td><td class="num"><strong>@Format.Money(_order.Total, _order.Currency)</strong></td></tr>
+                    <tr><td colspan="3"><strong>Total</strong> <span class="muted small">· all-in, no fees added</span></td><td class="num"><strong>@Format.Money(_order.Total, _order.Currency)</strong></td></tr>
                 </tfoot>
             </table>
+
+            @if (_squad is not null && _order.IsSquadLeader)
+            {
+                <div class="squad-panel">
+                    <h3>👯 Your squad</h3>
+                    <p class="muted small">Send this link to your friends. Each one claims a ticket and pays for it themselves.</p>
+                    <div class="share-link">
+                        <code>@SquadLink</code>
+                    </div>
+                    <div class="share-row">
+                        <a class="btn btn-whatsapp" href="@WhatsAppLink" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+                        <a class="btn btn-light" href="@($"squad/{_squad.Code}")">Open squad page</a>
+                    </div>
+                    <p class="muted small">@_squad.ClaimedTickets claimed · @_squad.PaidTickets of @_squad.TotalTickets paid · @_squad.OpenShares still open</p>
+                </div>
+            }
+            else if (CanStartSquad)
+            {
+                <div class="squad-panel squad-cta">
+                    <h3>👯 Going with friends?</h3>
+                    <p class="muted small">Don't front the money. Turn this into a squad: everyone gets a link, claims a ticket and pays their own share. Your tickets stay held for up to an hour while they pay.</p>
+                    <button class="btn btn-accent" disabled="@_busy" @onclick="StartSquadAsync">Split with friends</button>
+                </div>
+            }
         </div>
 
         <div class="card pay-card">
@@ -63,8 +95,12 @@ else
                     else
                     {
                         <button class="btn btn-accent btn-block btn-lg" disabled="@_busy" @onclick="PayAsync">
-                            @(_busy ? "Redirecting…" : _order.Total == 0 ? "Get free tickets" : $"Pay {Format.Money(_order.Total, _order.Currency)}")
+                            @(_busy ? "Redirecting…" : _order.Total == 0 ? "Get free tickets" : PayLabel)
                         </button>
+                        @if (_order.IsSquadLeader && Tickets > 1)
+                        {
+                            <p class="fine-print">Paying now covers your ticket and the @(Tickets - 1) nobody has claimed yet, and closes the squad. Wait for friends to claim first if you only want to pay your own.</p>
+                        }
                         <button class="btn btn-ghost btn-block" disabled="@_busy" @onclick="CancelAsync">Cancel and release tickets</button>
                         <p class="fine-print">🔒 You'll pay on the payment provider's secure page, then come straight back here.</p>
                     }
@@ -104,6 +140,7 @@ else
     [Parameter] public Guid OrderId { get; set; }
 
     private OrderResponse? _order;
+    private SquadResponse? _squad;
     private bool _busy, _expired, _confirmRefund;
     private string? _error, _info;
 
@@ -119,6 +156,12 @@ else
         {
             _order = await Api.GetOrderAsync(OrderId);
             _expired = _order.Status == "Pending" && _order.ExpiresAtUtc <= DateTime.UtcNow;
+            _squad = null;
+            if (_order.SquadCode is { } code)
+            {
+                try { _squad = await Api.GetSquadAsync(code); }
+                catch (ApiException) { /* the squad panel is extra - the order still works */ }
+            }
         }
         catch (ApiException ex)
         {
@@ -127,6 +170,36 @@ else
     }
 
     private void OnExpired() => _expired = true;
+
+    // ---------- Squad tickets ----------
+    private int Tickets => _order?.Lines.Sum(l => l.Quantity) ?? 0;
+
+    private bool CanStartSquad => _order is { Status: "Pending", SquadCode: null, IsWaitlistOffer: false, IsResale: false, PaymentReference: null }
+        && _order.Total > 0 && Tickets >= 2 && !_expired;
+
+    private string PayLabel => _order is null ? "Pay" : _order.IsSquadLeader && Tickets > 1
+        ? $"Pay {Format.Money(_order.Total, _order.Currency)} · me + {Tickets - 1} unclaimed"
+        : $"Pay {Format.Money(_order.Total, _order.Currency)}";
+
+    private string SquadLink => _squad is null ? "" : $"{Navigation.BaseUri}squad/{_squad.Code}";
+
+    private string WhatsAppLink => _squad is null || _order is null ? "#" :
+        "https://wa.me/?text=" + Uri.EscapeDataString(
+            $"I'm getting tickets for {_order.EventTitle} 🎉 Claim yours and pay just your share: {SquadLink}");
+
+    private async Task StartSquadAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Api.StartSquadAsync(OrderId);
+            await LoadAsync();
+            _info = "Squad created! Share the link - your tickets are held while friends claim and pay.";
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
 
     private async Task PayAsync()
     {

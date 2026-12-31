@@ -10,11 +10,27 @@ namespace EventBooking.IntegrationTests;
 public sealed class BookingApiTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
-    public async Task Attendee_CantCreateEvents()
+    public async Task EveryUser_CanHostEvents_ButVisitorsMustSignIn()
     {
-        var attendee = await RegisterAsync(factory);
-        var response = await attendee.GetAsync("/api/organizer/events");
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var attendee = await RegisterAsync(factory); // signed up as "Attendee"
+        Assert.Equal(HttpStatusCode.OK, (await attendee.GetAsync("/api/organizer/events")).StatusCode);
+
+        var ev = await CreateTieredEventAsync(attendee, ("Regular", 1_000m, 10));
+        Assert.Equal("Published", ev.Status);
+
+        var visitor = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.GetAsync("/api/organizer/events")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_AnswersTheSame_ForUnknownEmails_AndBadTokensAreRejected()
+    {
+        var client = factory.CreateClient();
+        var unknown = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "nobody-here@example.com" });
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new { token = "not-a-real-token", password = "NewPassword123!" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, reset.StatusCode);
     }
 
     [Fact]

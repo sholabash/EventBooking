@@ -7,7 +7,8 @@ public enum TicketStatus
 {
     Valid = 1,
     CheckedIn = 2,  // scanned at the door - can't be used again
-    Void = 3        // refunded or event cancelled
+    Void = 3,       // refunded, resold or event cancelled
+    Listed = 4      // offered for resale at face value - can't be used at the door until unlisted
 }
 
 /// <summary>
@@ -28,6 +29,17 @@ public sealed class Ticket
     public DateTime IssuedAtUtc { get; private set; }
     public DateTime? CheckedInAtUtc { get; private set; }
     public Guid? CheckedInByUserId { get; private set; }
+
+    // ---- Fair resale ----
+    public DateTime? ListedAtUtc { get; private set; }
+    /// <summary>The buyer's Pending order while someone is paying for this listing.</summary>
+    public Guid? ResaleOrderId { get; private set; }
+    public DateTime? ResoldAtUtc { get; private set; }
+    /// <summary>Set while the seller's payout is being sent (stops two workers paying twice).</summary>
+    public DateTime? SellerPayoutStartedAtUtc { get; private set; }
+    public DateTime? SellerPaidOutAtUtc { get; private set; }
+
+    public uint Version { get; private set; }
 
     private Ticket() { } // for EF Core
 
@@ -67,6 +79,8 @@ public sealed class Ticket
             throw new DomainException($"Already checked in at {CheckedInAtUtc:HH:mm} UTC.");
         if (Status == TicketStatus.Void)
             throw new DomainException("This ticket was refunded or the event was cancelled.");
+        if (Status == TicketStatus.Listed)
+            throw new DomainException("This ticket is listed for resale. Unlist it first.");
 
         Status = TicketStatus.CheckedIn;
         CheckedInAtUtc = nowUtc;
@@ -78,5 +92,67 @@ public sealed class Ticket
         if (Status == TicketStatus.CheckedIn)
             throw new DomainException("A ticket that was already used can't be voided.");
         Status = TicketStatus.Void;
+    }
+
+    // ------------------------------------------------------------------
+    // Fair resale
+    // ------------------------------------------------------------------
+
+    public void ListForResale(DateTime nowUtc)
+    {
+        if (Status != TicketStatus.Valid)
+            throw new DomainException("Only an unused ticket can be listed for resale.");
+        Status = TicketStatus.Listed;
+        ListedAtUtc = nowUtc;
+    }
+
+    public void Unlist()
+    {
+        if (Status != TicketStatus.Listed)
+            throw new DomainException("This ticket is not listed.");
+        if (ResaleOrderId is not null)
+            throw new DomainException("Someone is paying for this ticket right now. Try again in a few minutes.");
+        Status = TicketStatus.Valid;
+        ListedAtUtc = null;
+    }
+
+    public bool IsAvailableForResale => Status == TicketStatus.Listed && ResaleOrderId is null;
+
+    public void ReserveForResale(Guid buyerOrderId)
+    {
+        if (!IsAvailableForResale)
+            throw new DomainException("That resale ticket was just taken.");
+        ResaleOrderId = buyerOrderId;
+    }
+
+    /// <summary>The buyer didn't pay (expired / cancelled): the listing is open again.</summary>
+    public void ReleaseResaleReservation(Guid buyerOrderId)
+    {
+        if (ResaleOrderId == buyerOrderId)
+            ResaleOrderId = null;
+    }
+
+    /// <summary>The buyer paid: this ticket stops working (the buyer gets a new code).</summary>
+    public void MarkResold(Guid buyerOrderId, DateTime nowUtc)
+    {
+        if (Status != TicketStatus.Listed || ResaleOrderId != buyerOrderId)
+            throw new DomainException("This ticket is not reserved for that resale order.");
+        Status = TicketStatus.Void;
+        ResoldAtUtc = nowUtc;
+    }
+
+    public void StartSellerPayout(DateTime nowUtc)
+    {
+        if (ResoldAtUtc is null || SellerPaidOutAtUtc is not null || SellerPayoutStartedAtUtc is not null)
+            throw new DomainException("No payout is due for this ticket.");
+        SellerPayoutStartedAtUtc = nowUtc;
+    }
+
+    public void FinishSellerPayout(bool succeeded, DateTime nowUtc)
+    {
+        if (SellerPayoutStartedAtUtc is null)
+            throw new DomainException("The payout was not started.");
+        if (succeeded) SellerPaidOutAtUtc = nowUtc;
+        else SellerPayoutStartedAtUtc = null; // try again later
     }
 }

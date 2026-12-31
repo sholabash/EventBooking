@@ -1,0 +1,123 @@
+@* Squad tickets: the link friends open. Everyone claims ONE share and pays for it themselves. *@
+@page "/squad/{Code}"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>@(_squad is null ? "Squad" : $"Join {_squad.LeaderFirstName}'s squad") · Bash Event</PageTitle>
+
+<Alert Message="@_error" />
+
+@if (_squad is null)
+{
+    @if (_error is null) { <p class="muted">Loading…</p> }
+}
+else
+{
+    <section class="squad-hero">
+        <span class="tag">👯 Squad tickets</span>
+        <h1>@_squad.LeaderFirstName is going to <span class="accent">@_squad.EventTitle</span>. Coming?</h1>
+        <p>📅 @Format.When(_squad.StartsAtUtc) · 📍 @_squad.Venue</p>
+        <p class="squad-promise">Go together, pay separately. Claim your ticket and pay just your share - nobody fronts the money.</p>
+    </section>
+
+    <div class="event-layout">
+        <div class="card">
+            <h2>Who's in</h2>
+            <div class="squad-progress" title="@_squad.PaidTickets of @_squad.TotalTickets paid">
+                <div class="squad-progress-paid" style="width:@Pct(_squad.PaidTickets)%"></div>
+            </div>
+            <p class="muted small">@_squad.PaidTickets of @_squad.TotalTickets tickets paid · @_squad.OpenShares open</p>
+
+            <ul class="squad-members">
+                @foreach (var m in _squad.Members)
+                {
+                    <li>
+                        <span class="avatar">@(m.FirstName[..1])</span>
+                        <span>@m.FirstName@(m.IsYou ? " (you)" : "")@(m.IsLeader ? " · organiser of the squad" : "")</span>
+                        <span class="@($"pill pill-{m.Status.ToLowerInvariant()}")">@(m.Status == "Paid" ? "Paid" : "Paying")</span>
+                    </li>
+                }
+                @for (var i = 0; i < _squad.OpenShares; i++)
+                {
+                    <li class="squad-open"><span class="avatar">?</span><span class="muted">Open seat</span></li>
+                }
+            </ul>
+        </div>
+
+        <div class="card buy-card">
+            @if (_squad.MyOrderId is { } mine)
+            {
+                <h2>You're in 🎉</h2>
+                <p class="muted">Your share is held for you. Pay it before the timer runs out.</p>
+                <a class="btn btn-accent btn-block btn-lg" href="@($"orders/{mine}")">Go to my share</a>
+            }
+            else if (_squad.Open)
+            {
+                <p class="muted small">Your share</p>
+                <div class="total">@Format.Money(_squad.SharePrice, _squad.Currency)</div>
+                <p class="fine-print">All-in price - no fees added at checkout.</p>
+                <p class="muted small">Held for the squad for</p>
+                <Countdown UntilUtc="_squad.ExpiresAtUtc" Expired="OnExpired" />
+                <button class="btn btn-accent btn-block btn-lg" disabled="@(_busy || _expired)" @onclick="JoinAsync">
+                    @(_busy ? "Claiming…" : Auth.IsLoggedIn ? "Claim my ticket" : "Sign in to claim my ticket")
+                </button>
+            }
+            else
+            {
+                <h2>This squad is full</h2>
+                <p class="muted">Every share has been claimed, paid or has run out of time.</p>
+                <a class="btn btn-light btn-block" href="@($"events/{_squad.EventId}")">See tickets for this event</a>
+            }
+
+            <div class="share-row">
+                <a class="btn btn-whatsapp btn-block" href="@WhatsAppLink" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private SquadResponse? _squad;
+    private bool _busy, _expired;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try { _squad = await Api.GetSquadAsync(Code); }
+        catch (ApiException ex) { _error = ex.StatusCode == 404 ? "This squad link doesn't exist or has ended." : ex.Message; }
+    }
+
+    private double Pct(int n) => _squad is null || _squad.TotalTickets == 0 ? 0 : Math.Round(100.0 * n / _squad.TotalTickets);
+
+    private void OnExpired() => _expired = true;
+
+    private string WhatsAppLink => _squad is null ? "#" :
+        "https://wa.me/?text=" + Uri.EscapeDataString(
+            $"I'm getting tickets for {_squad.EventTitle} 🎉 Claim yours and pay just your share ({Format.Money(_squad.SharePrice, _squad.Currency)}): {Navigation.BaseUri}squad/{_squad.Code}");
+
+    private async Task JoinAsync()
+    {
+        if (!Auth.IsLoggedIn)
+        {
+            Navigation.NavigateTo($"login?returnUrl={Uri.EscapeDataString($"squad/{Code}")}");
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var order = await Api.JoinSquadAsync(Code);
+            Navigation.NavigateTo($"orders/{order.Id}");
+        }
+        catch (ApiException ex)
+        {
+            _error = ex.Message;
+            await OnParametersSetAsync();
+        }
+        finally { _busy = false; }
+    }
+}

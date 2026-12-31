@@ -20,7 +20,11 @@
                 <NavLink class="topnav-link" href="waitlist">Waitlist</NavLink>
                 @if (Auth.IsOrganizer)
                 {
-                    <NavLink class="topnav-link topnav-org" href="organizer">Organizer</NavLink>
+                    <NavLink class="topnav-link topnav-org" href="organizer">Host an event</NavLink>
+                }
+                @if (Auth.IsAdmin)
+                {
+                    <NavLink class="topnav-link topnav-org" href="admin">Admin</NavLink>
                 }
             }
         </nav>

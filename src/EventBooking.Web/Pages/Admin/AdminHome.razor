@@ -1,0 +1,351 @@
+@* Admin backend: platform numbers, users (admin access, suspend), events (feature/cancel), money, chat moderation. *@
+@page "/admin"
+@page "/admin/{Tab}"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<PageTitle>Admin · Bash Event</PageTitle>
+
+<div class="page-head">
+    <h1>🛠️ Admin</h1>
+    <p class="muted">Everything on Bash Event, in one place.</p>
+</div>
+
+<nav class="admin-tabs">
+    @foreach (var (key, label) in Tabs)
+    {
+        <a class="@(CurrentTab == key ? "active" : "")" href="@($"admin/{key}")">@label</a>
+    }
+</nav>
+
+<Alert Message="@_error" />
+<Alert Message="@_info" Success="true" />
+
+@switch (CurrentTab)
+{
+    case "overview":
+        @if (_overview is { } o)
+        {
+            <div class="stat-grid">
+                <div class="stat"><span class="stat-label">Users</span><span class="stat-value">@o.Users</span><span class="stat-sub">+@o.NewUsers7Days this week · @o.Admins admin(s) · @o.SuspendedUsers suspended</span></div>
+                <div class="stat"><span class="stat-label">Events</span><span class="stat-value">@o.Events</span><span class="stat-sub">@o.PublishedUpcoming live and upcoming</span></div>
+                <div class="stat"><span class="stat-label">Tickets</span><span class="stat-value">@o.TicketsSold</span><span class="stat-sub">@o.PaidOrders paid orders</span></div>
+                <div class="stat stat-highlight"><span class="stat-label">Revenue (all-in)</span><span class="stat-value">@Format.Money(o.Revenue, "NGN")</span><span class="stat-sub">your @o.ServiceFeePercent.ToString("0.#")% fee: @Format.Money(o.ServiceFees, "NGN") · refunded @Format.Money(o.Refunded, "NGN")</span></div>
+                <div class="stat"><span class="stat-label">Resale payouts</span><span class="stat-value">@o.ResalePayoutsWaiting</span><span class="stat-sub">waiting · @o.ResalePayoutsStuck stuck</span></div>
+                <div class="stat"><span class="stat-label">Chat</span><span class="stat-value">@o.ChatMessages7Days</span><span class="stat-sub">messages this week</span></div>
+            </div>
+            <div class="two-col">
+                <div class="card">
+                    <h2>Sign-ups, last 14 days</h2>
+                    <Bars Days="o.SignupsLast14Days" />
+                </div>
+                <div class="card">
+                    <h2>Tickets issued, last 14 days</h2>
+                    <Bars Days="o.TicketsLast14Days" />
+                </div>
+            </div>
+        }
+        break;
+
+    case "users":
+        <div class="card">
+            <form class="row admin-filters" @onsubmit="() => LoadUsersAsync(1)" @onsubmit:preventDefault>
+                <input class="input" placeholder="Search name or email" @bind="_search" @bind:event="oninput" />
+                <select class="input" @bind="_userFilter">
+                    <option value="">Everyone</option>
+                    <option value="admins">Admins</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="google">Signed up with Google</option>
+                </select>
+                <button class="btn btn-accent" type="submit">Search</button>
+            </form>
+            @if (_users is { } users)
+            {
+                <table class="table">
+                    <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th class="num">Events</th><th class="num">Orders</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var u in users.Items)
+                        {
+                            <tr class="@(u.Suspended ? "row-muted" : "")">
+                                <td><button class="link-btn link-strong" @onclick="() => OpenUserAsync(u.Id)">@u.FullName</button></td>
+                                <td>@u.Email @(u.HasGoogle ? "· G" : "")</td>
+                                <td>
+                                    @if (u.Role == "Admin") { <span class="pill pill-checkedin">Admin</span> }
+                                    else { <span class="muted small">User</span> }
+                                    @if (u.Suspended) { <span class="pill pill-cancelled">Suspended</span> }
+                                </td>
+                                <td>@u.CreatedAtUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+                                <td class="num">@u.Events</td>
+                                <td class="num">@u.PaidOrders</td>
+                                <td class="num admin-actions">
+                                    @if (u.Role == "Admin")
+                                    {
+                                        <button class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="() => SetAdminAsync(u, false)">Remove admin</button>
+                                    }
+                                    else if (!u.Suspended)
+                                    {
+                                        <button class="btn btn-light btn-sm" disabled="@_busy" @onclick="() => SetAdminAsync(u, true)">Make admin</button>
+                                    }
+                                    @if (u.Role != "Admin")
+                                    {
+                                        <button class="btn btn-ghost-danger btn-sm" disabled="@_busy" @onclick="() => SetSuspendedAsync(u, !u.Suspended)">@(u.Suspended ? "Unsuspend" : "Suspend")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <Pager Result="users" OnPage="LoadUsersAsync" />
+            }
+        </div>
+
+        @if (_userDetail is { } d)
+        {
+            <div class="card">
+                <div class="row-between">
+                    <h2>@d.User.FullName <span class="muted small">@d.User.Email</span></h2>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => _userDetail = null">Close</button>
+                </div>
+                <p class="muted small">Joined @d.User.CreatedAtUtc.ToLocalTime().ToString("d MMM yyyy") · @(d.User.HasPassword ? "has a password" : "no password") · @(d.User.HasGoogle ? "Google linked" : "no Google")</p>
+                <h3>Events (@d.Events.Count)</h3>
+                @foreach (var e in d.Events)
+                {
+                    <div><a href="@($"organizer/events/{e.Id}")">@e.Title</a> <span class="muted small">· @e.Status · @Format.When(e.StartsAtUtc)</span></div>
+                }
+                <h3>Orders (@d.Orders.Count)</h3>
+                @foreach (var ord in d.Orders.Take(20))
+                {
+                    <div>@ord.EventTitle <span class="muted small">· @ord.Status · @Format.Money(ord.Total, ord.Currency) · @ord.Tickets ticket(s)</span></div>
+                }
+            </div>
+        }
+        break;
+
+    case "events":
+        <div class="card">
+            <form class="row admin-filters" @onsubmit="() => LoadEventsAsync(1)" @onsubmit:preventDefault>
+                <input class="input" placeholder="Search title, venue or city" @bind="_search" @bind:event="oninput" />
+                <select class="input" @bind="_eventStatus">
+                    <option value="">All</option>
+                    <option value="Published">Published</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Cancelled">Cancelled</option>
+                    <option value="Featured">Featured</option>
+                </select>
+                <button class="btn btn-accent" type="submit">Search</button>
+            </form>
+            @if (_events is { } evs)
+            {
+                <table class="table">
+                    <thead><tr><th>Event</th><th>Organiser</th><th>Date</th><th>Status</th><th class="num">Sold</th><th class="num">Revenue</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var a in evs.Items)
+                        {
+                            var e = a.Event;
+                            <tr>
+                                <td><a href="@($"events/{e.Id}")">@e.Title</a> @(e.IsFeatured ? "⭐" : "")<div class="muted small">@e.Venue, @e.City</div></td>
+                                <td>@a.OrganizerName<div class="muted small">@a.OrganizerEmail</div></td>
+                                <td>@e.StartsAtUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+                                <td><span class="@($"pill pill-{e.Status.ToLowerInvariant()}")">@e.Status</span></td>
+                                <td class="num">@e.Sold / @e.Capacity</td>
+                                <td class="num">@Format.Money(a.Revenue, e.Currency)</td>
+                                <td class="num admin-actions">
+                                    @if (e.Status == "Published")
+                                    {
+                                        <button class="btn btn-light btn-sm" disabled="@_busy" @onclick="() => SetFeaturedAsync(e, !e.IsFeatured)">@(e.IsFeatured ? "Unfeature" : "⭐ Feature")</button>
+                                    }
+                                    <a class="btn btn-ghost btn-sm" href="@($"organizer/events/{e.Id}")">Manage / cancel</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <Pager Result="evs" OnPage="LoadEventsAsync" />
+            }
+        </div>
+        break;
+
+    case "money":
+        <div class="card">
+            <h2>Orders</h2>
+            <form class="row admin-filters" @onsubmit="() => LoadOrdersAsync(1)" @onsubmit:preventDefault>
+                <input class="input" placeholder="Search buyer, event or payment reference" @bind="_search" @bind:event="oninput" />
+                <select class="input" @bind="_orderStatus">
+                    <option value="">All</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Refunded">Refunded</option>
+                    <option value="Expired">Expired</option>
+                    <option value="Cancelled">Cancelled</option>
+                </select>
+                <button class="btn btn-accent" type="submit">Search</button>
+            </form>
+            @if (_orders is { } ords)
+            {
+                <table class="table">
+                    <thead><tr><th>When</th><th>Buyer</th><th>Event</th><th>Status</th><th class="num">Total</th><th>Type</th><th>Reference</th></tr></thead>
+                    <tbody>
+                        @foreach (var x in ords.Items)
+                        {
+                            <tr>
+                                <td>@x.CreatedAtUtc.ToLocalTime().ToString("d MMM, HH:mm")</td>
+                                <td>@x.BuyerName<div class="muted small">@x.BuyerEmail</div></td>
+                                <td>@x.EventTitle</td>
+                                <td><span class="@($"pill pill-{x.Status.ToLowerInvariant()}")">@x.Status</span></td>
+                                <td class="num">@Format.Money(x.Total, x.Currency)</td>
+                                <td class="small">@(x.IsResale ? "🔁 Resale " : "")@(x.IsSquad ? "👯 Squad " : "")@(x.IsComplimentary ? "🎁 Free " : "")</td>
+                                <td><code class="small">@(x.PaymentReference ?? "—")</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <Pager Result="ords" OnPage="LoadOrdersAsync" />
+            }
+        </div>
+        <div class="card">
+            <h2>Resale payouts</h2>
+            <p class="muted small">Sellers get their money back when someone buys their resold ticket. Failed payouts are retried automatically every 30 seconds.</p>
+            @if (_payouts is { Count: 0 })
+            {
+                <p class="muted">No resales yet.</p>
+            }
+            else if (_payouts is { } pays)
+            {
+                <table class="table">
+                    <thead><tr><th>Resold</th><th>Seller</th><th>Event</th><th>Tier</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var p in pays)
+                        {
+                            <tr>
+                                <td>@p.ResoldAtUtc.ToLocalTime().ToString("d MMM, HH:mm")</td>
+                                <td>@p.SellerEmail</td>
+                                <td>@p.EventTitle</td>
+                                <td>@p.TierName</td>
+                                <td>@p.Status</td>
+                                <td class="num">
+                                    @if (p.Status.StartsWith("Waiting"))
+                                    {
+                                        <button class="btn btn-light btn-sm" disabled="@_busy" @onclick="() => RetryPayoutAsync(p)">Retry now</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+        break;
+
+    case "moderation":
+        <div class="card">
+            <form class="row admin-filters" @onsubmit="() => LoadMessagesAsync(1)" @onsubmit:preventDefault>
+                <input class="input" placeholder="Search message text, email or event" @bind="_search" @bind:event="oninput" />
+                <button class="btn btn-accent" type="submit">Search</button>
+            </form>
+            @if (_messages is { } msgs)
+            {
+                @foreach (var m in msgs.Items)
+                {
+                    <div class="@($"admin-msg {(m.Deleted ? "row-muted" : "")}")">
+                        <div class="chat-meta">
+                            <strong>@m.AuthorName</strong> <span class="muted small">@m.AuthorEmail · <a href="@($"events/{m.EventId}")">@m.EventTitle</a> · @m.SentAtUtc.ToLocalTime().ToString("d MMM, HH:mm")</span>
+                            @if (m.Deleted) { <span class="pill pill-cancelled">Deleted</span> }
+                            else { <button class="btn btn-ghost-danger btn-sm" disabled="@_busy" @onclick="() => DeleteMessageAsync(m)">Delete</button> }
+                        </div>
+                        <div class="chat-body">@m.Body</div>
+                    </div>
+                }
+                @if (msgs.Items.Count == 0) { <p class="muted">No messages.</p> }
+                <Pager Result="msgs" OnPage="LoadMessagesAsync" />
+            }
+        </div>
+        break;
+}
+
+@code {
+    [Parameter] public string? Tab { get; set; }
+
+    private static readonly (string Key, string Label)[] Tabs =
+        [("overview", "Overview"), ("users", "Users"), ("events", "Events"), ("money", "Money"), ("moderation", "Moderation")];
+
+    private string CurrentTab => Tabs.Any(t => t.Key == Tab) ? Tab! : "overview";
+
+    private AdminOverviewResponse? _overview;
+    private PagedResult<AdminUserResponse>? _users;
+    private AdminUserDetailResponse? _userDetail;
+    private PagedResult<AdminEventResponse>? _events;
+    private PagedResult<AdminOrderResponse>? _orders;
+    private List<AdminPayoutResponse>? _payouts;
+    private PagedResult<AdminMessageResponse>? _messages;
+    private string _search = "", _userFilter = "", _eventStatus = "", _orderStatus = "";
+    private bool _busy;
+    private string? _error, _info;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Auth.IsAdmin) { Navigation.NavigateTo(Auth.IsLoggedIn ? "" : "login?returnUrl=admin"); return; }
+        _search = "";
+        _error = _info = null;
+        Func<Task> load = CurrentTab switch
+        {
+            "users" => () => LoadUsersAsync(1),
+            "events" => () => LoadEventsAsync(1),
+            "money" => async () => { await LoadOrdersAsync(1); _payouts = await Api.AdminPayoutsAsync(); },
+            "moderation" => () => LoadMessagesAsync(1),
+            _ => async () => _overview = await Api.AdminOverviewAsync()
+        };
+        await RunAsync(load);
+    }
+
+    private async Task LoadUsersAsync(int page) => _users = await Api.AdminUsersAsync(_search, _userFilter, page);
+    private async Task LoadEventsAsync(int page) => _events = await Api.AdminEventsAsync(_search, _eventStatus, page);
+    private async Task LoadOrdersAsync(int page) => _orders = await Api.AdminOrdersAsync(_search, _orderStatus, page);
+    private async Task LoadMessagesAsync(int page) => _messages = await Api.AdminMessagesAsync(_search, page);
+
+    private Task OpenUserAsync(Guid id) => RunAsync(async () => _userDetail = await Api.AdminUserAsync(id));
+
+    private Task SetAdminAsync(AdminUserResponse u, bool value) => RunAsync(async () =>
+    {
+        await Api.AdminSetAdminAsync(u.Id, value);
+        await LoadUsersAsync(_users?.Page ?? 1);
+        _info = value
+            ? $"{u.FullName} is now an admin. They need to log out and back in to see the Admin menu."
+            : $"{u.FullName} is no longer an admin (takes effect at their next log-in).";
+    });
+
+    private Task SetSuspendedAsync(AdminUserResponse u, bool value) => RunAsync(async () =>
+    {
+        await Api.AdminSetSuspendedAsync(u.Id, value);
+        await LoadUsersAsync(_users?.Page ?? 1);
+        _info = value ? $"{u.FullName} is suspended and can't log in." : $"{u.FullName} can log in again.";
+    });
+
+    private Task SetFeaturedAsync(EventSummaryResponse e, bool value) => RunAsync(async () =>
+    {
+        await Api.AdminSetFeaturedAsync(e.Id, value);
+        await LoadEventsAsync(_events?.Page ?? 1);
+        _info = value ? $"'{e.Title}' is now featured on the home page." : $"'{e.Title}' is no longer featured.";
+    });
+
+    private Task RetryPayoutAsync(AdminPayoutResponse p) => RunAsync(async () =>
+    {
+        _info = (await Api.AdminRetryPayoutAsync(p.TicketId)).Message;
+        _payouts = await Api.AdminPayoutsAsync();
+    });
+
+    private Task DeleteMessageAsync(AdminMessageResponse m) => RunAsync(async () =>
+    {
+        await Api.AdminDeleteMessageAsync(m.Id);
+        await LoadMessagesAsync(_messages?.Page ?? 1);
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try { await action(); }
+        catch (ApiException ex) { _error = ex.Message; _info = null; }
+        finally { _busy = false; }
+    }
+}

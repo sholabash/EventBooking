@@ -1,5 +1,7 @@
+using EventBooking.Domain.Community;
 using EventBooking.Domain.Events;
 using EventBooking.Domain.Orders;
+using EventBooking.Domain.Partners;
 using EventBooking.Domain.Tickets;
 using EventBooking.Domain.Users;
 using EventBooking.Domain.Waitlist;
@@ -24,6 +26,13 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(u => u.PasswordHash).IsRequired();
         b.Property(u => u.Role).HasConversion<string>().HasMaxLength(16);
         b.HasIndex(u => u.Email).IsUnique();
+        b.Property(u => u.ReferralCode).HasMaxLength(User.ReferralCodeLength);
+        b.HasIndex(u => u.ReferralCode).IsUnique().HasFilter("\"ReferralCode\" IS NOT NULL");
+        b.HasIndex(u => u.ReferredByUserId);
+        b.Property(u => u.GoogleSubject).HasMaxLength(255);
+        b.HasIndex(u => u.GoogleSubject).IsUnique().HasFilter("\"GoogleSubject\" IS NOT NULL");
+        b.Ignore(u => u.HasPassword);
+        b.Ignore(u => u.IsSuspended);
     }
 }
 
@@ -41,7 +50,11 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         b.Property(e => e.Currency).HasMaxLength(3).IsRequired();
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(16);
         b.Property(e => e.SeatingMode).HasConversion<string>().HasMaxLength(16);
+        b.Property(e => e.Category).HasConversion<string>().HasMaxLength(20); // existing rows default to 'Other' (see migration)
         b.Property(e => e.Version).IsRowVersion(); // xmin
+        b.Property(e => e.WhatToExpect).HasMaxLength(Event.MaxWhatToExpectLength).IsRequired();
+        b.HasIndex(e => e.SeriesId); // community of a series
+        // IsFeatured: plain boolean column (false for existing events)
 
         // Tiers are loaded and saved with their event (stored in the private _tiers list).
         b.HasMany(e => e.Tiers).WithOne().HasForeignKey(t => t.EventId).OnDelete(DeleteBehavior.Cascade);
@@ -50,6 +63,7 @@ internal sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         b.HasOne<User>().WithMany().HasForeignKey(e => e.OrganizerId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.Status, e.StartsAtUtc }); // "published, upcoming" listing
         b.HasIndex(e => e.OrganizerId);
+        b.HasIndex(e => new { e.Status, e.Category, e.StartsAtUtc }); // category chips on the home page
     }
 }
 
@@ -94,7 +108,11 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 {
     public void Configure(EntityTypeBuilder<Order> b)
     {
-        b.ToTable("orders", t => t.HasCheckConstraint("ck_orders_total_non_negative", "\"Total\" >= 0"));
+        b.ToTable("orders", t =>
+        {
+            t.HasCheckConstraint("ck_orders_total_non_negative", "\"Total\" >= 0");
+            t.HasCheckConstraint("ck_orders_resale_refund_within_total", "\"ResaleRefundedAmount\" >= 0 AND \"ResaleRefundedAmount\" <= \"Total\"");
+        });
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
         b.Property(o => o.Status).HasConversion<string>().HasMaxLength(16);
@@ -107,6 +125,14 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         b.Property(o => o.Version).IsRowVersion();
         b.Ignore(o => o.TicketCount);
         b.Ignore(o => o.IsFree);
+        b.Ignore(o => o.IsSquadPool);
+        b.Ignore(o => o.IsResale);
+        b.Ignore(o => o.RefundableAmount);
+        b.Property(o => o.SquadCode).HasMaxLength(Order.SquadCodeLength);
+        b.Property(o => o.ResaleRefundedAmount).HasPrecision(18, 2);
+        // IsComplimentary: plain boolean column (false for existing orders)
+        b.HasIndex(o => o.SquadCode).HasFilter("\"SquadCode\" IS NOT NULL");
+        b.HasIndex(o => o.ResaleTicketId).HasFilter("\"ResaleTicketId\" IS NOT NULL");
 
         b.HasMany(o => o.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
         b.Navigation(o => o.Lines).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
@@ -147,8 +173,11 @@ internal sealed class TicketConfiguration : IEntityTypeConfiguration<Ticket>
         b.Property(t => t.TierName).HasMaxLength(40).IsRequired();
         b.Property(t => t.SeatLabel).HasMaxLength(10);
         b.Property(t => t.Status).HasConversion<string>().HasMaxLength(16);
+        b.Property(t => t.Version).IsRowVersion(); // xmin: two buyers can't reserve the same resale listing
+        b.Ignore(t => t.IsAvailableForResale);
 
         b.HasIndex(t => t.Code).IsUnique();           // every QR code is unique
+        b.HasIndex(t => new { t.EventId, t.TierId, t.Status, t.ListedAtUtc }); // "next resale listing in this tier"
         b.HasIndex(t => new { t.EventId, t.Status });  // check-in counts
         b.HasIndex(t => t.HolderUserId);
         b.HasIndex(t => t.OrderId);
@@ -180,3 +209,71 @@ internal sealed class WaitlistConfiguration : IEntityTypeConfiguration<WaitlistE
         b.HasOne<User>().WithMany().HasForeignKey(w => w.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class EventFollowConfiguration : IEntityTypeConfiguration<EventFollow>
+{
+    public void Configure(EntityTypeBuilder<EventFollow> b)
+    {
+        b.ToTable("event_follows");
+        b.HasKey(f => f.Id);
+        b.Property(f => f.Id).ValueGeneratedNever();
+        b.HasIndex(f => new { f.SeriesId, f.UserId }).IsUnique(); // follow once
+        b.HasIndex(f => f.UserId);
+    }
+}
+
+internal sealed class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMessage>
+{
+    public void Configure(EntityTypeBuilder<ChatMessage> b)
+    {
+        b.ToTable("chat_messages");
+        b.HasKey(m => m.Id);
+        b.Property(m => m.Id).ValueGeneratedNever();
+        b.Property(m => m.Body).HasMaxLength(ChatMessage.MaxLength).IsRequired();
+        b.HasIndex(m => new { m.SeriesId, m.SentAtUtc }); // newest messages of a series
+        b.HasIndex(m => new { m.UserId, m.SentAtUtc });   // slow-down check
+    }
+}
+
+internal sealed class EventPhotoConfiguration : IEntityTypeConfiguration<EventPhoto>
+{
+    public void Configure(EntityTypeBuilder<EventPhoto> b)
+    {
+        b.ToTable("event_photos");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).ValueGeneratedNever();
+        b.Property(p => p.ContentType).HasMaxLength(20).IsRequired();
+        b.Property(p => p.Data).IsRequired();
+        b.HasIndex(p => new { p.EventId, p.SortOrder });
+    }
+}
+
+internal sealed class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
+{
+    public void Configure(EntityTypeBuilder<ApiKey> b)
+    {
+        b.ToTable("api_keys");
+        b.HasKey(k => k.Id);
+        b.Property(k => k.Id).ValueGeneratedNever();
+        b.Property(k => k.Name).HasMaxLength(60).IsRequired();
+        b.Property(k => k.Prefix).HasMaxLength(ApiKey.PrefixLength).IsRequired();
+        b.Property(k => k.KeyHash).HasMaxLength(64).IsRequired();
+        b.Ignore(k => k.IsActive);
+        b.HasIndex(k => k.KeyHash).IsUnique();
+        b.HasIndex(k => k.OrganizerId);
+    }
+}
+
+internal sealed class PasswordResetTokenConfiguration : IEntityTypeConfiguration<PasswordResetToken>
+{
+    public void Configure(EntityTypeBuilder<PasswordResetToken> b)
+    {
+        b.ToTable("password_reset_tokens");
+        b.HasKey(t => t.Id);
+        b.Property(t => t.Id).ValueGeneratedNever();
+        b.Property(t => t.TokenHash).HasMaxLength(64).IsRequired();
+        b.HasIndex(t => t.TokenHash).IsUnique();
+        b.HasIndex(t => t.UserId);
+    }
+}
+

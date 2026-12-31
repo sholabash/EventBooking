@@ -2,11 +2,11 @@
 @page "/"
 @inject ApiClient Api
 
-<PageTitle>Bash Event · Find your next event</PageTitle>
+<PageTitle>Bash Event · Go together, pay separately</PageTitle>
 
 <section class="hero">
-    <h1>Find your next <span class="accent">unforgettable</span> night.</h1>
-    <p>Concerts, conferences and shows - book in seconds, no overselling, ever.</p>
+    <h1>Go together, <span class="accent">pay separately.</span></h1>
+    <p>Book for the whole squad and send one link - everyone claims a ticket and pays their own share. All-in prices, fair resale, no overselling, ever.</p>
     <form class="search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
         @* bind:event="oninput" = the value updates on every key press, so Enter/Search always sees what's typed *@
         <input class="input" placeholder="Search events, artists or venues…" @bind="_search" @bind:event="oninput" />
@@ -15,7 +15,75 @@
     </form>
 </section>
 
+<section class="usp-strip">
+    <div class="usp"><span>👯</span><div><strong>Squad tickets</strong><p class="muted small">Hold tickets for friends, share a link, each pays their own. Nobody fronts the money.</p></div></div>
+    <div class="usp"><span>✅</span><div><strong>All-in prices</strong><p class="muted small">The price you see is the price you pay. No surprise fees at checkout.</p></div></div>
+    <div class="usp"><span>🔁</span><div><strong>Fair resale</strong><p class="muted small">Can't go? Resell at face value - the waitlist gets first pick. No touts.</p></div></div>
+</section>
+
+<div class="chips" role="tablist" aria-label="Categories">
+    <button class="chip @(_category is null ? "active" : "")" @onclick="() => PickCategoryAsync(null)">All</button>
+    @foreach (var c in Categories.All)
+    {
+        <button class="chip @(_category == c.Value ? "active" : "")" @onclick="() => PickCategoryAsync(c.Value)">@c.Emoji @c.Label</button>
+    }
+</div>
+
 <Alert Message="@_error" />
+
+@if (_featured is { Items.Count: > 0 } && !IsFiltered)
+{
+    <section class="week">
+        <h2>⭐ Featured</h2>
+        <div class="week-row">
+            @foreach (var e in _featured.Items)
+            {
+                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                    <span class="week-day">@Format.Month(e.StartsAtUtc) @Format.Day(e.StartsAtUtc) · @e.City</span>
+                    <strong>@e.Title</strong>
+                    <span class="small">@e.Venue</span>
+                    @if (Categories.Badge(e) is { } badge) { <span class="tag tag-hot">@badge</span> }
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@if (_hot is { Items.Count: > 0 } && !IsFiltered)
+{
+    <section class="week">
+        <h2>🔥 Hot right now</h2>
+        <div class="week-row">
+            @foreach (var e in _hot.Items)
+            {
+                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                    <span class="week-day">@Format.Month(e.StartsAtUtc) @Format.Day(e.StartsAtUtc) · @e.Sold sold</span>
+                    <strong>@e.Title</strong>
+                    <span class="small">@e.Venue</span>
+                    @if (Categories.Badge(e) is { } badge) { <span class="tag tag-hot">@badge</span> }
+                </a>
+            }
+        </div>
+    </section>
+}
+
+@if (_week is { Items.Count: > 0 } && !IsFiltered && _category is null)
+{
+    <section class="week">
+        <h2>🗓️ Happening this week</h2>
+        <div class="week-row">
+            @foreach (var e in _week.Items)
+            {
+                <a class="week-card" href="@($"events/{e.Id}")" style="@CardBackground(e)">
+                    <span class="week-day">@e.StartsAtUtc.ToLocalTime().ToString("ddd") · @e.StartsAtUtc.ToLocalTime().ToString("h:mm tt")</span>
+                    <strong>@e.Title</strong>
+                    <span class="small">@e.Venue</span>
+                    @if (Categories.Badge(e) is { } badge) { <span class="tag tag-hot">@badge</span> }
+                </a>
+            }
+        </div>
+    </section>
+}
 
 @if (_result is null)
 {
@@ -31,7 +99,7 @@ else if (_result.Items.Count == 0)
     <div class="empty">
         @if (IsFiltered)
         {
-            <h2>No Bash Event events match “@Describe()”</h2>
+            <h2>No Bash Event events match “@Describe()”@(_category is null ? "" : $" in {Categories.Of(_category).Label}")</h2>
             <p class="muted">@(_discover is { Enabled: true } ? "See what's happening around town below, or try other words." : "Try other words or clear the search.")</p>
             <button class="btn btn-light" @onclick="ClearAsync">Clear search</button>
         }
@@ -48,16 +116,18 @@ else
         @foreach (var e in _result.Items)
         {
             <a class="event-card" href="@($"events/{e.Id}")">
-                <div class="event-cover" style="background:@Cover(e.Id)">
+                <div class="event-cover" style="@CardBackground(e)">
                     <div class="date-badge"><span>@Format.Month(e.StartsAtUtc)</span><strong>@Format.Day(e.StartsAtUtc)</strong></div>
-                    @if (e.SoldOut) { <span class="tag tag-sold">Sold out</span> }
+                    @if (e.SoldOut) { <span class="tag tag-sold">Sold out · resale &amp; waitlist</span> }
+                    else if (Categories.Badge(e) is { } badge) { <span class="tag tag-hot">@badge</span> }
                     else if (e.SeatingMode == "Reserved") { <span class="tag">Seat map</span> }
                 </div>
                 <div class="event-body">
+                    <span class="cat-label">@Categories.Of(e.Category).Emoji @Categories.Of(e.Category).Label</span>
                     <h3>@e.Title</h3>
                     <p class="muted small">@e.Venue · @e.City</p>
                     <p class="muted small">@Format.When(e.StartsAtUtc)</p>
-                    <div class="event-price">@(e.FromPrice is { } p ? (p == 0 ? "Free" : $"From {Format.Money(p, e.Currency)}") : "")</div>
+                    <div class="event-price">@(e.FromPrice is { } p ? (p == 0 ? "Free" : $"From {Format.Money(p, e.Currency)}") : "") <span class="muted small">@(e.FromPrice > 0 ? "all-in" : "")</span></div>
                 </div>
             </a>
         }
@@ -118,14 +188,35 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
     private int _page = 1;
     private string? _error;
 
-    private bool IsFiltered => !string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_city);
+    private PagedResult<EventSummaryResponse>? _week, _hot, _featured;
+    private string? _category;
+
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(_search) || !string.IsNullOrWhiteSpace(_city) || _category is not null;
 
     private string Describe() => string.Join(" in ", new[] { _search.Trim(), _city.Trim() }.Where(s => s.Length > 0));
 
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync(1);
+        await LoadWeekAsync();
         await LoadDiscoverAsync();
+    }
+
+    private async Task LoadWeekAsync()
+    {
+        try { _featured = await Api.SearchEventsAsync(null, null, 1, when: "featured", pageSize: 8); }
+        catch (ApiException) { _featured = null; } // optional row
+        try { _hot = await Api.SearchEventsAsync(null, null, 1, when: "hot", pageSize: 8); }
+        catch (ApiException) { _hot = null; } // optional row
+
+        try { _week = await Api.SearchEventsAsync(null, null, 1, when: "week", pageSize: 8); }
+        catch (ApiException) { _week = null; } // optional row
+    }
+
+    private async Task PickCategoryAsync(string? category)
+    {
+        _category = category;
+        await LoadAsync(1);
     }
 
     /// <summary>The Search button: our events AND the live events, with the same words and city.</summary>
@@ -138,6 +229,7 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
     private async Task ClearAsync()
     {
         _search = _city = "";
+        _category = null;
         await SearchAsync();
     }
 
@@ -153,7 +245,7 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
     {
         try
         {
-            _result = await Api.SearchEventsAsync(_search, _city, page);
+            _result = await Api.SearchEventsAsync(_search, _city, page, _category);
             _page = page;
             _error = null;
         }
@@ -163,6 +255,11 @@ else if (_discover is { Enabled: true, Events.Count: > 0 })
             _result ??= new PagedResult<EventSummaryResponse>([], 1, 12, 0);
         }
     }
+
+    /// <summary>The organizer's first photo if there is one, otherwise a colourful gradient.</summary>
+    private string CardBackground(EventSummaryResponse e) => e.CoverPhotoId is { } photo
+        ? $"background:linear-gradient(rgba(0,0,0,.05),rgba(0,0,0,.35)),url('{Api.PhotoUrl(e.Id, photo)}') center/cover"
+        : $"background:{Cover(e.Id)}";
 
     /// <summary>A colourful cover per event, picked from its ID (no image uploads needed).</summary>
     private static string Cover(Guid id)

@@ -20,6 +20,8 @@ public sealed class RegisterRequest
     [Required, StringLength(128, MinimumLength = 8)] public string Password { get; init; } = "";
     /// <summary>"Attendee" or "Organizer".</summary>
     [Required] public string Role { get; init; } = "Attendee";
+    /// <summary>Optional: the referral code from a host's invite link.</summary>
+    [StringLength(20)] public string? ReferralCode { get; init; }
 }
 
 public sealed class LoginRequest
@@ -27,6 +29,28 @@ public sealed class LoginRequest
     [Required] public string Email { get; init; } = "";
     [Required] public string Password { get; init; } = "";
 }
+
+/// <summary>The ID token Google's sign-in button gives the browser.</summary>
+public sealed class GoogleLoginRequest
+{
+    [Required, StringLength(4096)] public string IdToken { get; init; } = "";
+}
+
+public sealed class ForgotPasswordRequest
+{
+    [Required, EmailAddress, StringLength(256)] public string Email { get; init; } = "";
+}
+
+public sealed class ResetPasswordRequest
+{
+    [Required, StringLength(100)] public string Token { get; init; } = "";
+    [Required, StringLength(128, MinimumLength = 8)] public string Password { get; init; } = "";
+}
+
+/// <summary>What the login page needs to know. GoogleClientId is null when Google sign-in isn't set up.</summary>
+public sealed record AuthConfigResponse(string? GoogleClientId);
+
+public sealed record MessageResponse(string Message);
 
 // ---------------- Events (organizer) ----------------
 
@@ -40,6 +64,10 @@ public sealed class EventDetailsRequest
     public DateTime EndsAtUtc { get; init; }
     /// <summary>"Tiered" or "Reserved". Ignored on update.</summary>
     public string SeatingMode { get; init; } = "Tiered";
+    /// <summary>Music, Party, Tech, Business, Comedy, Arts, Sports, FoodAndDrink, Wellness, Community or Other.</summary>
+    [StringLength(20)] public string Category { get; init; } = "Other";
+    /// <summary>One highlight per line: line-up, dress code, parking...</summary>
+    [StringLength(2000)] public string WhatToExpect { get; init; } = "";
 }
 
 public sealed class AddTierRequest
@@ -65,16 +93,22 @@ public sealed class CheckInRequest
 
 // ---------------- Events (public) ----------------
 
-public sealed record TierResponse(Guid Id, string Name, decimal Price, int Capacity, int Available, bool SoldOut);
+/// <summary>Price is ALL-IN: what the buyer pays, fees included. ResaleAvailable = fans' tickets on offer at face value.</summary>
+public sealed record TierResponse(Guid Id, string Name, decimal Price, int Capacity, int Available, bool SoldOut,
+    int ResaleAvailable = 0);
 
 public sealed record EventSummaryResponse(
     Guid Id, string Title, string Venue, string City, DateTime StartsAtUtc, string SeatingMode, string Status,
-    string Currency, decimal? FromPrice, bool SoldOut);
+    string Currency, decimal? FromPrice, bool SoldOut,
+    string Category = "Other", int TicketsLeft = 0, int Capacity = 0, Guid? CoverPhotoId = null, int Sold = 0,
+    bool IsFeatured = false);
 
 public sealed record EventResponse(
     Guid Id, Guid OrganizerId, string Title, string Description, string Venue, string City,
     DateTime StartsAtUtc, DateTime EndsAtUtc, string SeatingMode, string Status, string Currency,
-    bool OnSale, IReadOnlyList<TierResponse> Tiers);
+    bool OnSale, IReadOnlyList<TierResponse> Tiers, string Category = "Other",
+    string WhatToExpect = "", Guid SeriesId = default, Guid? PreviousEditionId = null,
+    IReadOnlyList<Guid>? PhotoIds = null, int Followers = 0);
 
 public sealed record SeatResponse(Guid Id, Guid TierId, string Row, int Number, string Label, string Status);
 
@@ -112,11 +146,27 @@ public sealed record OrderLineResponse(Guid TierId, string TierName, string? Sea
 public sealed record OrderResponse(
     Guid Id, Guid EventId, string EventTitle, string Status, decimal Total, string Currency,
     DateTime CreatedAtUtc, DateTime ExpiresAtUtc, DateTime? PaidAtUtc, string? PaymentReference,
-    bool IsWaitlistOffer, bool CanRefund, IReadOnlyList<OrderLineResponse> Lines);
+    bool IsWaitlistOffer, bool CanRefund, IReadOnlyList<OrderLineResponse> Lines,
+    string? SquadCode = null, bool IsSquadLeader = false, bool IsResale = false);
 
 public sealed record OrderSummaryResponse(
     Guid Id, Guid EventId, string EventTitle, DateTime EventStartsAtUtc, string Status, decimal Total, string Currency,
     int Tickets, DateTime CreatedAtUtc, DateTime ExpiresAtUtc);
+
+// ---------------- Squad tickets ----------------
+
+/// <summary>One person's share in a squad, as everyone in the squad sees it (first name only).</summary>
+public sealed record SquadMemberResponse(string FirstName, string Status, int Tickets, bool IsLeader, bool IsYou);
+
+/// <summary>
+/// The squad page. OpenShares = tickets still held in the leader's order that a friend can claim.
+/// MyOrderId = the caller's own order in this squad, if they have one.
+/// </summary>
+public sealed record SquadResponse(
+    string Code, Guid EventId, string EventTitle, string Venue, DateTime StartsAtUtc, string Currency,
+    decimal SharePrice, string LeaderFirstName, DateTime ExpiresAtUtc, bool Open,
+    int TotalTickets, int PaidTickets, int ClaimedTickets, int OpenShares,
+    IReadOnlyList<SquadMemberResponse> Members, Guid? MyOrderId);
 
 public sealed record PaymentStartResponse(string AuthorizationUrl, bool CompletedWithoutPayment);
 
@@ -127,7 +177,10 @@ public sealed record PaymentResultResponse(Guid OrderId, string OrderStatus, boo
 
 public sealed record TicketResponse(
     Guid Id, Guid OrderId, Guid EventId, string EventTitle, string Venue, DateTime StartsAtUtc,
-    string TierName, string? SeatLabel, string Code, string Status, DateTime? CheckedInAtUtc);
+    string TierName, string? SeatLabel, string Code, string Status, DateTime? CheckedInAtUtc,
+    bool Resold = false, bool ResalePending = false);
+
+public sealed record ResaleActionResponse(Guid TicketId, string Status, string Message);
 
 public sealed record CheckInResponse(bool Admitted, string Message, string? TierName, string? SeatLabel, string? HolderName);
 
@@ -148,10 +201,12 @@ public sealed record WaitlistEntryResponse(
 public sealed record TierSalesResponse(Guid TierId, string Name, decimal Price, int Capacity, int Sold, int Held,
     int Available, decimal Revenue, int Waiting);
 
+/// <summary>Revenue = what buyers paid (all-in). NetPayout = Revenue - ServiceFee: what the organizer receives.</summary>
 public sealed record EventDashboardResponse(
     Guid EventId, string Title, string Status, string Currency, DateTime StartsAtUtc,
     int TicketsSold, int Capacity, decimal Revenue, decimal Refunded, int CheckedIn, int PaidOrders, int WaitingPeople,
-    IReadOnlyList<TierSalesResponse> Tiers);
+    IReadOnlyList<TierSalesResponse> Tiers,
+    decimal ServiceFeePercent = 0, decimal ServiceFee = 0, decimal NetPayout = 0, int ResoldTickets = 0, int SquadOrders = 0);
 
 public sealed record AttendeeResponse(string FullName, string Email, string TierName, string? SeatLabel,
     string CodeEnd, string Status, DateTime? CheckedInAtUtc);
@@ -166,3 +221,93 @@ public sealed record ExternalEventResponse(
 /// <summary>Enabled = false when no SerpApi key is configured (the website then hides the section).</summary>
 public sealed record DiscoverResponse(bool Enabled, string City, IReadOnlyList<ExternalEventResponse> Events, DateTime? FetchedAtUtc,
     string? Query = null);
+
+// ---------------- Community: follow + chat ----------------
+
+public sealed class PostMessageRequest
+{
+    [Required, StringLength(1000, MinimumLength = 1)] public string Body { get; init; } = "";
+}
+
+public sealed record ChatMessageResponse(Guid Id, string AuthorFirstName, bool IsOrganizer, bool IsMine, string? Body,
+    bool Deleted, DateTime SentAtUtc);
+
+/// <summary>
+/// The community of an event series. Members = followers + ticket holders + the organizer.
+/// Only members see the messages; anyone can follow (no ticket needed) to become a member.
+/// </summary>
+public sealed record CommunityResponse(Guid EventId, Guid SeriesId, int Followers, int Members,
+    bool IsFollowing, bool IsMember, bool CanModerate, IReadOnlyList<ChatMessageResponse> Messages);
+
+// ---------------- Host tools ----------------
+
+public sealed class NextEditionRequest
+{
+    public DateTime StartsAtUtc { get; init; }
+    public DateTime EndsAtUtc { get; init; }
+}
+
+public sealed class ComplimentaryRequest
+{
+    [Required, EmailAddress, StringLength(256)] public string Email { get; init; } = "";
+    [Required] public Guid TierId { get; init; }
+    [Range(1, 10)] public int Quantity { get; init; } = 1;
+}
+
+public sealed record ComplimentaryResponse(Guid OrderId, string RecipientName, string TierName, int Quantity, string Message);
+
+public sealed record ReferredHostResponse(string FullName, DateTime JoinedAtUtc, int Events, decimal TicketRevenue, decimal YourReward);
+
+/// <summary>Referral programme: RewardPercent of each referred host's ticket revenue, up to RewardCap in total.</summary>
+public sealed record ReferralSummaryResponse(string Code, decimal RewardPercent, decimal RewardCap, string Currency,
+    decimal Earned, IReadOnlyList<ReferredHostResponse> Hosts);
+
+// ---------------- Partner API ----------------
+
+public sealed class CreateApiKeyRequest
+{
+    [Required, StringLength(60, MinimumLength = 1)] public string Name { get; init; } = "";
+}
+
+public sealed record ApiKeyResponse(Guid Id, string Name, string Prefix, DateTime CreatedAtUtc, DateTime? LastUsedAtUtc, bool Active);
+
+/// <summary>Secret is shown ONCE - store it somewhere safe.</summary>
+public sealed record CreatedApiKeyResponse(ApiKeyResponse Key, string Secret);
+
+/// <summary>An event for partner websites. CheckoutPath = the page on our site where buyers pay.</summary>
+public sealed record PartnerEventResponse(EventResponse Event, string CheckoutPath);
+
+// ---------------- Admin ----------------
+
+public sealed record DailyCount(DateTime DayUtc, int Count);
+
+public sealed record AdminOverviewResponse(
+    int Users, int NewUsers7Days, int Admins, int SuspendedUsers,
+    int Events, int PublishedUpcoming, int TicketsSold, int PaidOrders,
+    decimal Revenue, decimal Refunded, decimal ServiceFeePercent, decimal ServiceFees,
+    int ResalePayoutsWaiting, int ResalePayoutsStuck, int ChatMessages7Days,
+    IReadOnlyList<DailyCount> SignupsLast14Days, IReadOnlyList<DailyCount> TicketsLast14Days);
+
+public sealed record AdminUserResponse(Guid Id, string FullName, string Email, string Role, DateTime CreatedAtUtc,
+    bool Suspended, bool HasGoogle, bool HasPassword, int Events, int PaidOrders);
+
+public sealed record AdminUserDetailResponse(AdminUserResponse User, IReadOnlyList<OrderSummaryResponse> Orders,
+    IReadOnlyList<EventSummaryResponse> Events);
+
+public sealed record AdminEventResponse(EventSummaryResponse Event, string OrganizerName, string OrganizerEmail, decimal Revenue);
+
+public sealed record AdminOrderResponse(Guid Id, Guid EventId, string EventTitle, string BuyerName, string BuyerEmail,
+    string Status, decimal Total, string Currency, DateTime CreatedAtUtc, string? PaymentReference,
+    bool IsResale, bool IsSquad, bool IsComplimentary);
+
+public sealed record AdminPayoutResponse(Guid TicketId, string EventTitle, string SellerEmail, string TierName,
+    DateTime ResoldAtUtc, string Status);
+
+public sealed record AdminMessageResponse(Guid Id, Guid EventId, string EventTitle, string AuthorName, string AuthorEmail,
+    string? Body, bool Deleted, DateTime SentAtUtc);
+
+public sealed class SetFlagRequest
+{
+    public bool Value { get; init; }
+}
+

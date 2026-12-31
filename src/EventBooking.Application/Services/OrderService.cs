@@ -27,6 +27,7 @@ public sealed class OrderService(
     IPaymentGateway gateway,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
+    ResalePayouts payouts,
     BookingSettings settings,
     TimeProvider time)
 {
@@ -149,7 +150,8 @@ public sealed class OrderService(
         // Free tickets: nothing to pay, issue them now.
         if (order.IsFree)
         {
-            await CompleteWithRetryAsync(order.Id, ct);
+            if (await CompleteWithRetryAsync(order.Id, ct))
+                await AfterPaidAsync(order.Id, ct);
             return new PaymentStartResponse(callbackUrl, CompletedWithoutPayment: true);
         }
 
@@ -197,6 +199,8 @@ public sealed class OrderService(
         // Pending -> issue tickets. If the hold expired first (here, or a moment ago in the
         // background job), CompleteWithRetryAsync returns false.
         var completed = order.Status == OrderStatus.Pending && await CompleteWithRetryAsync(order.Id, ct);
+        if (completed)
+            await AfterPaidAsync(order.Id, ct);
 
         unitOfWork.Clear();
         var current = await orders.GetByIdAsync(order.Id, ct) ?? order;
@@ -248,6 +252,19 @@ public sealed class OrderService(
 
         var now = Now;
         order.MarkPaid(now);
+
+        // Fair resale: no stock moves. The fan's ticket stops working and the buyer gets a NEW code.
+        if (order.IsResale)
+        {
+            var listing = await tickets.GetTrackedAsync(order.ResaleTicketId!.Value, ct)
+                ?? throw new ConflictException("The resale ticket was lost. Please contact support.");
+            listing.MarkResold(order.Id, now);
+            tickets.AddRange([Ticket.Issue(order.Id, order.EventId, listing.TierId, listing.TierName, listing.SeatLabel, order.UserId, now)]);
+
+            if (order.WaitlistEntryId is { } offerEntryId && await waitlist.GetByIdAsync(offerEntryId, ct) is { } offerEntry)
+                offerEntry.Convert();
+            return true;
+        }
 
         // Held -> Sold.
         foreach (var group in order.Lines.GroupBy(l => l.TierId))
@@ -302,6 +319,10 @@ public sealed class OrderService(
             }
         }
 
+        // Also retry any resale payouts that failed earlier (bank down, etc.).
+        try { await payouts.PayDueAsync(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { /* next run tries again */ }
+
         return expired;
     }
 
@@ -316,8 +337,11 @@ public sealed class OrderService(
 
         // 1) Check every rule BEFORE touching money.
         order.EnsureCanRefund(ev.StartsAtUtc, Now, byOrganizer: false);
-        if ((await tickets.GetForOrderAsync(order.Id, ct)).Any(t => t.Status == TicketStatus.CheckedIn))
+        var orderTickets = await tickets.GetForOrderAsync(order.Id, ct);
+        if (orderTickets.Any(t => t.Status == TicketStatus.CheckedIn))
             throw new DomainException("A ticket from this order was already used.");
+        if (orderTickets.Any(t => t.Status == TicketStatus.Listed))
+            throw new DomainException("A ticket from this order is listed for resale. Unlist it first.");
 
         // 2) Return the money. Done before the database update: if the bank says no, nothing changes.
         await RefundMoneyAsync(order, ct);
@@ -340,10 +364,12 @@ public sealed class OrderService(
 
     internal async Task RefundMoneyAsync(Order order, CancellationToken ct)
     {
-        if (order.IsFree || order.PaymentReference is null)
+        // Resale payouts already returned part of the money - only the rest is refunded.
+        var amount = order.RefundableAmount;
+        if (amount <= 0 || order.PaymentReference is null)
             return;
 
-        var result = await gateway.RefundAsync(order.PaymentReference, order.Total, ct);
+        var result = await gateway.RefundAsync(order.PaymentReference, amount, ct);
         if (!result.Succeeded)
             throw new PaymentProviderException(result.Message ?? "The payment provider refused the refund.");
     }
@@ -351,6 +377,18 @@ public sealed class OrderService(
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /// <summary>After a payment: a resale sale pays the seller back straight away (retried later if it fails).</summary>
+    private async Task AfterPaidAsync(Guid orderId, CancellationToken ct)
+    {
+        unitOfWork.Clear();
+        var order = await orders.GetByIdAsync(orderId, ct);
+        if (order?.ResaleTicketId is not { } ticketId)
+            return;
+        try { await payouts.PayOneAsync(ticketId, ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { /* the background job retries */ }
+        unitOfWork.Clear();
+    }
 
     /// <summary>If this order was a waitlist offer that's ending unpaid, mark the offer expired.</summary>
     private async Task CloseWaitlistOfferAsync(Order order, CancellationToken ct)

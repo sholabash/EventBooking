@@ -9,6 +9,7 @@ using EventBooking.Infrastructure.Discover;
 using EventBooking.Infrastructure.Payments;
 using EventBooking.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -29,12 +30,16 @@ if (string.IsNullOrWhiteSpace(connectionString))
 var booking = configuration.GetSection("Booking").Get<BookingSettings>() ?? new BookingSettings();
 var payments = configuration.GetSection("Payments").Get<PaymentSettings>() ?? new PaymentSettings();
 var discover = configuration.GetSection("Discover").Get<DiscoverSettings>() ?? new DiscoverSettings();
+var email = configuration.GetSection("Email").Get<EventBooking.Infrastructure.Email.EmailSettings>() ?? new();
+var google = configuration.GetSection("Google").Get<GoogleSettings>() ?? new GoogleSettings();
 
 // ---------------------------------------------------------------------------
 // 2. Services
 // ---------------------------------------------------------------------------
 builder.Services.AddApplication(booking);
-builder.Services.AddInfrastructure(connectionString, payments, discover); // picks Simulated or Paystack
+builder.Services.AddInfrastructure(connectionString, payments, discover, email); // picks Simulated or Paystack
+builder.Services.AddSingleton(google);
+builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ITokenService, JwtTokenService>();
@@ -61,8 +66,9 @@ builder.Services
     });
 
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy(AuthPolicies.Organizer, p => p.RequireAuthenticatedUser()
-        .RequireClaim(AuthPolicies.RoleClaim, "Organizer", "Admin"));
+    // Every signed-in user can host events (the policy name is kept so the controllers don't change).
+    .AddPolicy(AuthPolicies.Organizer, p => p.RequireAuthenticatedUser())
+    .AddPolicy(AuthPolicies.Admin, p => p.RequireAuthenticatedUser().RequireClaim(AuthPolicies.RoleClaim, "Admin"));
 
 var authPermitLimit = configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
 builder.Services.AddRateLimiter(options =>
@@ -74,6 +80,10 @@ builder.Services.AddRateLimiter(options =>
         w.Window = TimeSpan.FromMinutes(1);
         w.QueueLimit = 0;
     });
+    // Partner API: 120 requests a minute per caller IP.
+    options.AddPolicy(RateLimitPolicies.Partner, http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
 
 var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -107,6 +117,8 @@ if (configuration.GetValue<bool>("Demo:Enabled"))
 await EventBooking.Api.Admin.AdminBootstrapper.PromoteAsync(app.Services, configuration, app.Logger);
 
 app.Logger.LogInformation("Payment provider: {Provider}", payments.Provider);
+app.Logger.LogInformation("Sign in with Google: {State}", google.ClientId is { Length: > 0 } ? "on" : "off - set Google:ClientId to enable");
+app.Logger.LogInformation("Email: {State}", email.Enabled ? $"SMTP via {email.Host}" : "off - set Email:Host to send password reset emails");
 app.Logger.LogInformation("Discover (SerpApi events): {State}", discover.Enabled ? "on" : "off - set Discover:SerpApiKey to enable");
 
 // ---------------------------------------------------------------------------

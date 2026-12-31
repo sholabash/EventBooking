@@ -21,6 +21,7 @@ public sealed class OrganizerService(
     OrderService orderService,
     IUnitOfWork unitOfWork,
     ICurrentUser currentUser,
+    BookingSettings settings,
     TimeProvider time)
 {
     // ---------------- Building an event ----------------
@@ -33,6 +34,8 @@ public sealed class OrganizerService(
 
         var ev = Event.Create(currentUser.UserId, request.Title, request.Description, request.Venue, request.City,
             AsUtc(request.StartsAtUtc), AsUtc(request.EndsAtUtc), mode, Now);
+        ev.SetCategory(ParseCategory(request.Category));
+        ev.SetWhatToExpect(request.WhatToExpect);
 
         events.Add(ev);
         await unitOfWork.CommitAsync(ct);
@@ -44,6 +47,8 @@ public sealed class OrganizerService(
         var ev = await GetOwnedAsync(eventId, ct);
         ev.UpdateDetails(request.Title, request.Description, request.Venue, request.City,
             AsUtc(request.StartsAtUtc), AsUtc(request.EndsAtUtc), Now);
+        ev.SetCategory(ParseCategory(request.Category));
+        ev.SetWhatToExpect(request.WhatToExpect);
         await unitOfWork.CommitAsync(ct);
         return ev.ToResponse(Now);
     }
@@ -164,8 +169,16 @@ public sealed class OrganizerService(
             : await events.GetByOrganizerAsync(currentUser.UserId, ct);
     }
 
-    public async Task<EventDashboardResponse> GetDashboardAsync(Guid eventId, CancellationToken ct) =>
-        await dashboard.GetDashboardAsync(await GetOwnedAsync(eventId, ct), ct);
+    /// <summary>
+    /// All-in pricing: buyers paid exactly the listed price. Our service fee comes out of that,
+    /// so the organizer sees Revenue - ServiceFee = NetPayout.
+    /// </summary>
+    public async Task<EventDashboardResponse> GetDashboardAsync(Guid eventId, CancellationToken ct)
+    {
+        var d = await dashboard.GetDashboardAsync(await GetOwnedAsync(eventId, ct), ct);
+        var fee = Math.Round(d.Revenue * settings.ServiceFeePercent / 100m, 2, MidpointRounding.AwayFromZero);
+        return d with { ServiceFeePercent = settings.ServiceFeePercent, ServiceFee = fee, NetPayout = d.Revenue - fee };
+    }
 
     public async Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct)
     {
@@ -201,7 +214,8 @@ public sealed class OrganizerService(
         var message = ticket.Status switch
         {
             TicketStatus.CheckedIn => $"Already used at {ticket.CheckedInAtUtc:HH:mm} UTC.",
-            TicketStatus.Void => "This ticket was refunded or cancelled.",
+            TicketStatus.Void => "This ticket was refunded, resold or cancelled.",
+            TicketStatus.Listed => "This ticket is listed for resale - the holder must unlist it first.",
             _ => "Ticket could not be checked in. Please try again."
         };
         return new CheckInResponse(false, message, ticket.TierName, ticket.SeatLabel, holder);
@@ -224,6 +238,11 @@ public sealed class OrganizerService(
             throw new NotFoundException("Event", eventId);
         return ev;
     }
+
+    private static EventCategory ParseCategory(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? EventCategory.Other
+        : Enum.TryParse<EventCategory>(value.Trim(), ignoreCase: true, out var c) && Enum.IsDefined(c) ? c
+        : throw new DomainException($"Unknown category '{value}'.");
 
     /// <summary>JSON dates without "Z" arrive as Unspecified; we treat them as UTC.</summary>
     private static DateTime AsUtc(DateTime value) =>

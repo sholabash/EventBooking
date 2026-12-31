@@ -1,6 +1,8 @@
-@* Log in and sign up on one page. New users choose: buy tickets (Attendee) or run events (Organizer). *@
+@* Log in and sign up on one page: email + password, or "Continue with Google". Everyone can buy tickets AND host events. *@
 @page "/login"
+@implements IDisposable
 @inject ApiClient Api
+@inject IJSRuntime Js
 @inject AuthState Auth
 @inject NavigationManager Navigation
 
@@ -29,6 +31,14 @@
         <h1>@(_signup ? "Create your account" : "Welcome back")</h1>
         <Alert Message="@_error" />
 
+        @if (_googleClientId is not null)
+        {
+            <div class="google-signin">
+                <div id="google-button"></div>
+            </div>
+            <div class="divider"><span>or with email</span></div>
+        }
+
         <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
             @if (_signup)
             {
@@ -44,21 +54,15 @@
             <div class="field">
                 <label>Password</label>
                 <input class="input" type="password" @bind="_password" autocomplete="@(_signup ? "new-password" : "current-password")" minlength="8" required />
+                @if (!_signup)
+                {
+                    <a class="small forgot-link" href="forgot-password">Forgot password?</a>
+                }
             </div>
 
             @if (_signup)
             {
-                <div class="field">
-                    <label>I want to…</label>
-                    <div class="role-picker">
-                        <button type="button" class="role @(_role == "Attendee" ? "active" : "")" @onclick='() => _role = "Attendee"'>
-                            <span class="role-icon">🎟️</span><strong>Buy tickets</strong><span class="muted small">Attendee</span>
-                        </button>
-                        <button type="button" class="role @(_role == "Organizer" ? "active" : "")" @onclick='() => _role = "Organizer"'>
-                            <span class="role-icon">🎤</span><strong>Run events</strong><span class="muted small">Organizer</span>
-                        </button>
-                    </div>
-                </div>
+                <p class="muted small">One account does it all: buy tickets, join squads, and host your own events.</p>
             }
 
             <button class="btn btn-primary btn-block" type="submit" disabled="@_busy">
@@ -71,13 +75,63 @@
 @code {
     [SupplyParameterFromQuery] public string? ReturnUrl { get; set; }
     [SupplyParameterFromQuery] public string? Mode { get; set; }
+    /// <summary>Host referral links look like /login?mode=signup&amp;ref=AB12CD34.</summary>
+    [SupplyParameterFromQuery(Name = "ref")] public string? Ref { get; set; }
 
     private bool _signup;
     private string _fullName = "", _email = "", _password = "", _role = "Attendee";
     private bool _busy;
     private string? _error;
 
-    protected override void OnParametersSet() => _signup = Mode == "signup";
+    protected override void OnParametersSet()
+    {
+        _signup = Mode == "signup" || !string.IsNullOrWhiteSpace(Ref);
+        if (!string.IsNullOrWhiteSpace(Ref)) _role = "Organizer"; // referral links invite hosts
+    }
+
+    // ---------- Continue with Google ----------
+    private string? _googleClientId;
+    private DotNetObjectReference<Login>? _self;
+    private bool _googleRendered;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _googleClientId = (await Api.GetAuthConfigAsync()).GoogleClientId; }
+        catch (ApiException) { _googleClientId = null; } // just no Google button
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_googleClientId is null || _googleRendered) return;
+        _googleRendered = true;
+        _self ??= DotNetObjectReference.Create(this);
+        await Js.InvokeVoidAsync("bashGoogle.render", "google-button", _googleClientId, _self);
+    }
+
+    [JSInvokable]
+    public async Task OnGoogleCredential(string credential)
+    {
+        _busy = true;
+        _error = null;
+        StateHasChanged();
+        try
+        {
+            var session = await Api.GoogleLoginAsync(credential);
+            await FinishAsync(session);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; StateHasChanged(); }
+    }
+
+    public void Dispose() => _self?.Dispose();
+
+    private async Task FinishAsync(AuthResponse session)
+    {
+        await Auth.LoginAsync(session);
+        // Only go back to pages on THIS site (never an outside URL someone put in the link).
+        var target = !string.IsNullOrEmpty(ReturnUrl) && !ReturnUrl.Contains("://") && !ReturnUrl.StartsWith("//") ? ReturnUrl : "";
+        Navigation.NavigateTo(target);
+    }
 
     private async Task SubmitAsync()
     {
@@ -86,7 +140,7 @@
         try
         {
             var session = _signup
-                ? await Api.RegisterAsync(new RegisterRequest { FullName = _fullName, Email = _email, Password = _password, Role = _role })
+                ? await Api.RegisterAsync(new RegisterRequest { FullName = _fullName, Email = _email, Password = _password, Role = _role, ReferralCode = Ref })
                 : await Api.LoginAsync(_email, _password);
 
             await Auth.LoginAsync(session);
@@ -94,7 +148,7 @@
             // Only go back to pages on THIS site (never an outside URL someone put in the link).
             var target = !string.IsNullOrEmpty(ReturnUrl) && !ReturnUrl.Contains("://") && !ReturnUrl.StartsWith("//")
                 ? ReturnUrl
-                : session.Role is "Organizer" or "Admin" ? "organizer" : "";
+                : "";
             Navigation.NavigateTo(target);
         }
         catch (ApiException ex)

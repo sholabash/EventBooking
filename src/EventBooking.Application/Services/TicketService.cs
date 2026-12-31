@@ -16,7 +16,8 @@ public sealed class TicketService(ITicketRepository tickets, IQrCodeGenerator qr
         var ticket = await tickets.GetByIdAsync(ticketId, ct);
         if (ticket is null || ticket.HolderUserId != currentUser.UserId)
             throw new NotFoundException("Ticket", ticketId);
-        if (ticket.Status == TicketStatus.Void)
+        // No QR for a void ticket, or one listed for resale (it can't be used while listed).
+        if (ticket.Status is TicketStatus.Void or TicketStatus.Listed)
             throw new NotFoundException("Ticket", ticketId);
 
         return qr.CreatePng(ticket.Code);

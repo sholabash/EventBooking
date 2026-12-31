@@ -1,6 +1,8 @@
 using EventBooking.Application.DTOs;
+using EventBooking.Domain.Community;
 using EventBooking.Domain.Events;
 using EventBooking.Domain.Orders;
+using EventBooking.Domain.Partners;
 using EventBooking.Domain.Tickets;
 using EventBooking.Domain.Users;
 using EventBooking.Domain.Waitlist;
@@ -13,6 +15,12 @@ public interface IUserRepository
     Task<User?> GetByIdAsync(Guid userId, CancellationToken ct);
     Task<bool> EmailExistsAsync(string normalizedEmail, CancellationToken ct);
     void Add(User user);
+    /// <summary>Tracked (so changes are saved).</summary>
+    Task<User?> GetTrackedByEmailAsync(string normalizedEmail, CancellationToken ct);
+    Task<User?> GetByGoogleSubjectAsync(string googleSubject, CancellationToken ct);
+    void AddResetToken(PasswordResetToken token);
+    /// <summary>Tracked.</summary>
+    Task<PasswordResetToken?> GetResetTokenAsync(string tokenHash, CancellationToken ct);
 }
 
 public interface IEventRepository
@@ -25,7 +33,11 @@ public interface IEventRepository
     Task<IReadOnlyList<Seat>> GetSeatsAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<Seat>> GetSeatsByIdsAsync(Guid eventId, IReadOnlyCollection<Guid> seatIds, CancellationToken ct);
     Task<IReadOnlyList<Seat>> GetSeatsOfOrderAsync(Guid orderId, CancellationToken ct);
-    Task<PagedResult<EventSummaryResponse>> SearchPublishedAsync(string? search, string? city, DateTime nowUtc, int page, int pageSize, CancellationToken ct);
+    /// <param name="category">Only this category (null = all).</param>
+    /// <param name="startsBeforeUtc">Only events starting before this time (e.g. "this week"); null = any.</param>
+    Task<PagedResult<EventSummaryResponse>> SearchPublishedAsync(string? search, string? city, EventCategory? category,
+        DateTime nowUtc, DateTime? startsBeforeUtc, bool hotFirst, int page, int pageSize, CancellationToken ct,
+        bool featuredOnly = false);
     Task<IReadOnlyList<EventSummaryResponse>> GetByOrganizerAsync(Guid organizerId, CancellationToken ct);
     Task<IReadOnlyList<EventSummaryResponse>> GetAllAsync(CancellationToken ct);
 }
@@ -78,6 +90,9 @@ public interface IOrderRepository
     Task<IReadOnlyList<Guid>> GetDuePendingIdsAsync(DateTime nowUtc, int max, CancellationToken ct);
     Task<IReadOnlyList<Guid>> GetIdsForEventAsync(Guid eventId, OrderStatus status, CancellationToken ct);
     Task<IReadOnlyList<OrderSummaryResponse>> ListForUserAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>Every order of one squad (the leader's first), tracked.</summary>
+    Task<IReadOnlyList<Order>> GetSquadAsync(string squadCode, CancellationToken ct);
 }
 
 public interface ITicketRepository
@@ -94,8 +109,22 @@ public interface ITicketRepository
     /// </summary>
     Task<bool> TryCheckInAsync(Guid eventId, string code, Guid staffUserId, DateTime nowUtc, CancellationToken ct);
 
-    /// <summary>Valid -> Void for every ticket of an order. Returns how many changed.</summary>
+    /// <summary>Valid (or Listed) -> Void for every ticket of an order. Returns how many changed.</summary>
     Task<int> VoidForOrderAsync(Guid orderId, CancellationToken ct);
+
+    // ---- Fair resale ----
+
+    /// <summary>Tracked, so a change is saved with a row-version check.</summary>
+    Task<Ticket?> GetTrackedAsync(Guid ticketId, CancellationToken ct);
+
+    /// <summary>The oldest listing in this tier nobody is paying for right now (not the buyer's own). Tracked.</summary>
+    Task<Ticket?> GetNextListingAsync(Guid eventId, Guid tierId, Guid excludeHolderUserId, CancellationToken ct);
+
+    /// <summary>Open listings per tier, for the event page.</summary>
+    Task<Dictionary<Guid, int>> CountListingsAsync(Guid eventId, CancellationToken ct);
+
+    /// <summary>Resold tickets whose seller hasn't been paid yet (and no payout is running).</summary>
+    Task<IReadOnlyList<Guid>> GetPayoutsDueAsync(int max, CancellationToken ct);
 }
 
 public interface IWaitlistRepository
@@ -116,3 +145,52 @@ public interface IDashboardQueries
     Task<EventDashboardResponse> GetDashboardAsync(Event ev, CancellationToken ct);
     Task<PagedResult<AttendeeResponse>> GetAttendeesAsync(Guid eventId, string? search, int page, int pageSize, CancellationToken ct);
 }
+
+/// <summary>Follows, chat, photos, API keys and referrals.</summary>
+public interface ICommunityRepository
+{
+    // Follow + chat (per event SERIES)
+    Task<EventFollow?> GetFollowAsync(Guid seriesId, Guid userId, CancellationToken ct);
+    void AddFollow(EventFollow follow);
+    void RemoveFollow(EventFollow follow);
+    Task<int> CountFollowersAsync(Guid seriesId, CancellationToken ct);
+    Task<bool> HasTicketInSeriesAsync(Guid seriesId, Guid userId, CancellationToken ct);
+    /// <summary>Followers + ticket holders, counted once each.</summary>
+    Task<int> CountMembersAsync(Guid seriesId, CancellationToken ct);
+    void AddMessage(ChatMessage message);
+    Task<ChatMessage?> GetMessageAsync(Guid messageId, CancellationToken ct);
+    Task<DateTime?> GetLastMessageTimeAsync(Guid seriesId, Guid userId, CancellationToken ct);
+    /// <summary>Newest <paramref name="max"/> messages (after <paramref name="afterUtc"/> if given), oldest first.</summary>
+    Task<IReadOnlyList<ChatMessageResponse>> GetMessagesAsync(Guid seriesId, Guid organizerId, Guid? viewerId,
+        DateTime? afterUtc, int max, CancellationToken ct);
+
+    // Photos
+    Task<IReadOnlyList<Guid>> GetPhotoIdsAsync(Guid eventId, CancellationToken ct);
+    Task<EventPhoto?> GetPhotoAsync(Guid eventId, Guid photoId, CancellationToken ct);
+    void AddPhoto(EventPhoto photo);
+    void RemovePhoto(EventPhoto photo);
+
+    // Partner API keys
+    void AddApiKey(ApiKey key);
+    Task<ApiKey?> GetApiKeyAsync(Guid keyId, CancellationToken ct);
+    Task<ApiKey?> GetApiKeyByHashAsync(string keyHash, CancellationToken ct);
+    Task<IReadOnlyList<ApiKey>> GetApiKeysAsync(Guid organizerId, CancellationToken ct);
+
+    // Referrals
+    Task<User?> GetUserByReferralCodeAsync(string code, CancellationToken ct);
+    /// <summary>Hosts who signed up with this user's link, with the ticket revenue of their paid orders.</summary>
+    Task<IReadOnlyList<(string FullName, DateTime JoinedAtUtc, int Events, decimal Revenue)>> GetReferredHostsAsync(Guid referrerId, CancellationToken ct);
+}
+
+/// <summary>Read-only numbers and lists for the admin backend (every user, event and order).</summary>
+public interface IAdminQueries
+{
+    Task<AdminOverviewResponse> GetOverviewAsync(DateTime nowUtc, decimal serviceFeePercent, CancellationToken ct);
+    Task<PagedResult<AdminUserResponse>> SearchUsersAsync(string? search, string? filter, int page, int pageSize, CancellationToken ct);
+    Task<AdminUserResponse?> GetUserAsync(Guid userId, CancellationToken ct);
+    Task<PagedResult<AdminEventResponse>> SearchEventsAsync(string? search, string? status, int page, int pageSize, CancellationToken ct);
+    Task<PagedResult<AdminOrderResponse>> SearchOrdersAsync(string? search, string? status, int page, int pageSize, CancellationToken ct);
+    Task<IReadOnlyList<AdminPayoutResponse>> GetPayoutsAsync(DateTime nowUtc, CancellationToken ct);
+    Task<PagedResult<AdminMessageResponse>> GetMessagesAsync(string? search, int page, int pageSize, CancellationToken ct);
+}
+

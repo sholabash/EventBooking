@@ -1,0 +1,178 @@
+@* The event's community: Follow (no ticket needed) + a chat room shared by every edition of the event.
+   New messages are fetched every 5 seconds while the page is open. *@
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+
+<div class="card community">
+    <div class="row-between">
+        <div>
+            <h2>💬 Community</h2>
+            <p class="muted small">@(_c?.Followers ?? 0) following · @(_c?.Members ?? 0) members · carries over to the next edition</p>
+        </div>
+        @if (_c is { IsFollowing: true })
+        {
+            <button class="btn btn-light" disabled="@_busy" @onclick="UnfollowAsync">✓ Following</button>
+        }
+        else
+        {
+            <button class="btn btn-accent" disabled="@_busy" @onclick="FollowAsync">+ Follow</button>
+        }
+    </div>
+
+    <Alert Message="@_error" />
+
+    @if (_c is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (!_c.IsMember)
+    {
+        <div class="community-locked">
+            <p><strong>Join the conversation.</strong> Follow this event (no ticket needed) to chat with everyone going, get updates from the organiser and find people to go with.</p>
+        </div>
+    }
+    else
+    {
+        <div class="chat">
+            @if (_messages.Count == 0)
+            {
+                <p class="muted small">No messages yet. Say hi 👋</p>
+            }
+            @foreach (var m in _messages)
+            {
+                <div class="@($"chat-msg {(m.IsMine ? "mine" : "")}")">
+                    <div class="chat-meta">
+                        <strong>@(m.IsMine ? "You" : m.AuthorFirstName)</strong>
+                        @if (m.IsOrganizer) { <span class="tag tag-hot">Organiser</span> }
+                        <span class="muted small">@m.SentAtUtc.ToLocalTime().ToString("ddd h:mm tt")</span>
+                        @if (!m.Deleted && (m.IsMine || _c.CanModerate))
+                        {
+                            <button class="link-btn" title="Delete" @onclick="() => DeleteAsync(m)">✕</button>
+                        }
+                    </div>
+                    <div class="chat-body">@(m.Deleted ? "This message was deleted." : m.Body)</div>
+                </div>
+            }
+        </div>
+        <form class="chat-form" @onsubmit="SendAsync" @onsubmit:preventDefault>
+            <input class="input" maxlength="1000" placeholder="Write a message…" @bind="_draft" @bind:event="oninput" />
+            <button class="btn btn-accent" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_draft))">Send</button>
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+
+    private CommunityResponse? _c;
+    private readonly List<ChatMessageResponse> _messages = new();
+    private string _draft = "";
+    private bool _busy;
+    private string? _error;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync(full: true);
+        StartPolling();
+    }
+
+    private void StartPolling()
+    {
+        if (_timer is not null) return;
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _cts = new CancellationTokenSource();
+        _ = PollAsync(_cts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(ct))
+            {
+                if (_c is not { IsMember: true }) continue;
+                await LoadAsync(full: false);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadAsync(bool full)
+    {
+        try
+        {
+            var after = full || _messages.Count == 0 ? (DateTime?)null : _messages[^1].SentAtUtc;
+            var c = await Api.GetCommunityAsync(EventId, after);
+            _c = c;
+            if (full) _messages.Clear();
+            foreach (var m in c.Messages)
+                if (_messages.All(x => x.Id != m.Id)) _messages.Add(m);
+            _error = null;
+        }
+        catch (ApiException ex) when (full) { _error = ex.Message; }
+        catch (ApiException) { /* a missed poll is fine - the next one catches up */ }
+    }
+
+    private bool RequireLogin()
+    {
+        if (Auth.IsLoggedIn) return true;
+        Navigation.NavigateTo($"login?returnUrl={Uri.EscapeDataString($"events/{EventId}")}");
+        return false;
+    }
+
+    private async Task FollowAsync()
+    {
+        if (!RequireLogin()) return;
+        _busy = true;
+        try { _c = await Api.FollowAsync(EventId); await LoadAsync(full: true); }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task UnfollowAsync()
+    {
+        _busy = true;
+        try { _c = await Api.UnfollowAsync(EventId); await LoadAsync(full: true); }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task SendAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_draft)) return;
+        _busy = true;
+        try
+        {
+            var sent = await Api.PostMessageAsync(EventId, _draft.Trim());
+            _messages.Add(sent);
+            _draft = "";
+            _error = null;
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task DeleteAsync(ChatMessageResponse m)
+    {
+        try
+        {
+            await Api.DeleteMessageAsync(EventId, m.Id);
+            var i = _messages.FindIndex(x => x.Id == m.Id);
+            if (i >= 0) _messages[i] = m with { Deleted = true, Body = null };
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _cts?.Cancel();
+        _timer?.Dispose();
+        _cts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

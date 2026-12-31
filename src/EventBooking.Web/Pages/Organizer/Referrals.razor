@@ -1,0 +1,82 @@
+@* Host referral programme: invite other organisers, earn a share of their ticket sales (capped). *@
+@page "/organizer/referrals"
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Navigation
+@inject IJSRuntime Js
+
+<PageTitle>Refer a host · Bash Event</PageTitle>
+
+<a class="back" href="organizer">← Your events</a>
+<div class="page-head">
+    <h1>🎁 Refer a host</h1>
+    <p class="muted">Know someone who throws events? Invite them to Bash Event and earn from their ticket sales.</p>
+</div>
+
+<Alert Message="@_error" />
+
+@if (_summary is null)
+{
+    @if (_error is null) { <p class="muted">Loading…</p> }
+}
+else
+{
+    <div class="stat-grid">
+        <div class="stat stat-highlight"><span class="stat-label">You've earned</span><span class="stat-value">@Format.Money(_summary.Earned, _summary.Currency)</span><span class="stat-sub">of up to @Format.Money(_summary.RewardCap, _summary.Currency)</span></div>
+        <div class="stat"><span class="stat-label">Hosts referred</span><span class="stat-value">@_summary.Hosts.Count</span><span class="stat-sub">@_summary.RewardPercent.ToString("0.#")% of their ticket sales</span></div>
+    </div>
+
+    <div class="card">
+        <h2>Your invite link</h2>
+        <div class="share-link"><code>@Link</code></div>
+        <div class="share-row">
+            <button class="btn btn-accent" @onclick="CopyAsync">@(_copied ? "✓ Copied" : "Copy link")</button>
+            <a class="btn btn-whatsapp" href="@WhatsApp" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+        </div>
+        <p class="fine-print">When someone signs up as an organiser with your link, you earn @_summary.RewardPercent.ToString("0.#")% of their paid ticket sales, up to @Format.Money(_summary.RewardCap, _summary.Currency) in total. Rewards are paid out monthly.</p>
+    </div>
+
+    @if (_summary.Hosts.Count > 0)
+    {
+        <div class="card">
+            <h2>Hosts you referred</h2>
+            <table class="table">
+                <thead><tr><th>Host</th><th>Joined</th><th class="num">Events</th><th class="num">Ticket sales</th><th class="num">Your reward</th></tr></thead>
+                <tbody>
+                    @foreach (var h in _summary.Hosts)
+                    {
+                        <tr>
+                            <td>@h.FullName</td>
+                            <td>@h.JoinedAtUtc.ToLocalTime().ToString("d MMM yyyy")</td>
+                            <td class="num">@h.Events</td>
+                            <td class="num">@Format.Money(h.TicketRevenue, _summary.Currency)</td>
+                            <td class="num">@Format.Money(h.YourReward, _summary.Currency)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private ReferralSummaryResponse? _summary;
+    private string? _error;
+    private bool _copied;
+
+    private string Link => $"{Navigation.BaseUri}login?mode=signup&ref={_summary?.Code}";
+    private string WhatsApp => "https://wa.me/?text=" + Uri.EscapeDataString($"I sell my event tickets on Bash Event - all-in prices, squad tickets and fair resale. Sign up with my link: {Link}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsOrganizer) { Navigation.NavigateTo("login?returnUrl=organizer/referrals"); return; }
+        try { _summary = await Api.GetReferralsAsync(); }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task CopyAsync()
+    {
+        try { await Js.InvokeVoidAsync("navigator.clipboard.writeText", Link); _copied = true; }
+        catch (JSException) { _error = "Couldn't copy automatically - select the link and copy it."; }
+    }
+}

@@ -32,6 +32,62 @@ else
         </div>
     </div>
 
+    @* ---------- Host extras: photos, next edition, complimentary tickets ---------- *@
+    <div class="host-tools">
+        <div class="card">
+            <h2>📸 Photos <span class="muted small">(@(_event.PhotoIds?.Count ?? 0)/5)</span></h2>
+            <p class="muted small">The first photo is the cover on the home page. JPEG, PNG or WebP, max 2 MB.</p>
+            @if (_event.PhotoIds is { Count: > 0 } photos)
+            {
+                <div class="gallery gallery-edit">
+                    @foreach (var id in photos)
+                    {
+                        <div class="photo-tile">
+                            <img src="@Api.PhotoUrl(_event.Id, id)" alt="Event photo" />
+                            <button class="btn btn-light btn-sm" disabled="@_busy" @onclick="() => RemovePhotoAsync(id)">Remove</button>
+                        </div>
+                    }
+                </div>
+            }
+            @if ((_event.PhotoIds?.Count ?? 0) < 5)
+            {
+                <InputFile OnChange="UploadPhotoAsync" accept="image/jpeg,image/png,image/webp" disabled="@_busy" />
+            }
+        </div>
+
+        @if (_event.Status == "Published" && !Reserved)
+        {
+            <div class="card">
+                <h2>🎁 Free tickets for creators</h2>
+                <p class="muted small">Give complimentary tickets to content creators, press or partners. They need a Bash Event account.</p>
+                <div class="field"><input class="input" type="email" placeholder="Their email" @bind="_compEmail" /></div>
+                <div class="two-col">
+                    <select class="input" @bind="_compTierId">
+                        @foreach (var t in _event.Tiers)
+                        {
+                            <option value="@t.Id">@t.Name (@t.Available left)</option>
+                        }
+                    </select>
+                    <input class="input" type="number" min="1" max="10" @bind="_compQuantity" />
+                </div>
+                <button class="btn btn-accent" disabled="@(_busy || string.IsNullOrWhiteSpace(_compEmail))" @onclick="GiveCompAsync">Send free tickets</button>
+            </div>
+        }
+
+        @if (_event.Status != "Draft")
+        {
+            <div class="card">
+                <h2>🔁 Run it again</h2>
+                <p class="muted small">Create the next edition with the same details and tiers. Followers and the community chat carry over.</p>
+                <div class="two-col">
+                    <input class="input" type="datetime-local" @bind="_nextStarts" />
+                    <input class="input" type="datetime-local" @bind="_nextEnds" />
+                </div>
+                <button class="btn btn-light" disabled="@_busy" @onclick="NextEditionAsync">Create next edition (draft)</button>
+            </div>
+        }
+    </div>
+
     @if (_event.Status == "Draft")
     {
         @* ================= DRAFT: build the event ================= *@
@@ -123,9 +179,11 @@ else
         @* ================= PUBLISHED / CANCELLED: live numbers ================= *@
         <div class="stat-grid">
             <div class="stat"><span class="stat-label">Tickets sold</span><span class="stat-value">@_dashboard.TicketsSold</span><span class="stat-sub">of @_dashboard.Capacity</span></div>
-            <div class="stat"><span class="stat-label">Revenue</span><span class="stat-value">@Format.Money(_dashboard.Revenue, _dashboard.Currency)</span><span class="stat-sub">@Format.Money(_dashboard.Refunded, _dashboard.Currency) refunded</span></div>
+            <div class="stat"><span class="stat-label">Revenue (all-in)</span><span class="stat-value">@Format.Money(_dashboard.Revenue, _dashboard.Currency)</span><span class="stat-sub">@Format.Money(_dashboard.Refunded, _dashboard.Currency) refunded</span></div>
+            <div class="stat stat-highlight"><span class="stat-label">Your payout</span><span class="stat-value">@Format.Money(_dashboard.NetPayout, _dashboard.Currency)</span><span class="stat-sub">after @_dashboard.ServiceFeePercent.ToString("0.#")% fee (@Format.Money(_dashboard.ServiceFee, _dashboard.Currency)) · buyers never pay extra</span></div>
             <div class="stat"><span class="stat-label">Checked in</span><span class="stat-value">@_dashboard.CheckedIn</span><span class="stat-sub">@Percent(_dashboard.CheckedIn, _dashboard.TicketsSold)% of sold</span></div>
             <div class="stat"><span class="stat-label">Waitlist</span><span class="stat-value">@_dashboard.WaitingPeople</span><span class="stat-sub">people waiting</span></div>
+            <div class="stat"><span class="stat-label">Squads &amp; resale</span><span class="stat-value">@_dashboard.SquadOrders</span><span class="stat-sub">squad shares paid · @_dashboard.ResoldTickets resold at face value</span></div>
         </div>
 
         <div class="card">
@@ -236,6 +294,51 @@ else
     private int _seatsPerRow = 12;
 
     private bool Reserved => _event?.SeatingMode == "Reserved";
+
+    // Host extras
+    private string _compEmail = "";
+    private Guid _compTierId;
+    private int _compQuantity = 1;
+    private DateTime _nextStarts = DateTime.Today.AddDays(60).AddHours(18);
+    private DateTime _nextEnds = DateTime.Today.AddDays(60).AddHours(23);
+
+    private Task UploadPhotoAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        const long max = 2 * 1024 * 1024;
+        if (e.File.Size > max) throw new ApiException(422, "That photo is over 2 MB. Try a smaller or compressed image.");
+        await using var stream = e.File.OpenReadStream(max);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        await Api.UploadPhotoAsync(EventId, buffer.ToArray(), e.File.Name,
+            string.IsNullOrWhiteSpace(e.File.ContentType) ? "application/octet-stream" : e.File.ContentType);
+        _event = await Api.GetEventAsync(EventId);
+    }, "Photo added.");
+
+    private Task RemovePhotoAsync(Guid photoId) => RunAsync(async () =>
+    {
+        await Api.RemovePhotoAsync(EventId, photoId);
+        _event = await Api.GetEventAsync(EventId);
+    });
+
+    private Task GiveCompAsync() => RunAsync(async () =>
+    {
+        var tierId = _compTierId == Guid.Empty ? _event!.Tiers[0].Id : _compTierId;
+        var result = await Api.GiveComplimentaryAsync(EventId, new ComplimentaryRequest { Email = _compEmail.Trim(), TierId = tierId, Quantity = _compQuantity });
+        _info = result.Message;
+        _compEmail = "";
+        _event = await Api.GetEventAsync(EventId);
+        await LoadDashboardAsync();
+    });
+
+    private Task NextEditionAsync() => RunAsync(async () =>
+    {
+        var next = await Api.CreateNextEditionAsync(EventId, new NextEditionRequest
+        {
+            StartsAtUtc = DateTime.SpecifyKind(_nextStarts, DateTimeKind.Local).ToUniversalTime(),
+            EndsAtUtc = DateTime.SpecifyKind(_nextEnds, DateTimeKind.Local).ToUniversalTime()
+        });
+        Navigation.NavigateTo($"organizer/events/{next.Id}");
+    });
 
     protected override async Task OnParametersSetAsync()
     {

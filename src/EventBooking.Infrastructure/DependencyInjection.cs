@@ -14,8 +14,13 @@ public static class DependencyInjection
 {
     /// <summary>Plugs the real implementations (PostgreSQL, payment provider, QR) into the Application's interfaces.</summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString,
-        PaymentSettings payments, DiscoverSettings? discover = null)
+        PaymentSettings payments, DiscoverSettings? discover = null, Email.EmailSettings? email = null)
     {
+        email ??= new Email.EmailSettings();
+        services.AddSingleton(email);
+        if (email.Enabled) services.AddSingleton<IEmailSender, Email.SmtpEmailSender>();
+        else services.AddSingleton<IEmailSender, Email.LogOnlyEmailSender>();
+
         payments.Validate();
         services.AddSingleton(payments);
 
@@ -28,6 +33,8 @@ public static class DependencyInjection
         services.AddScoped<ITicketRepository, TicketRepository>();
         services.AddScoped<IWaitlistRepository, WaitlistRepository>();
         services.AddScoped<IDashboardQueries, DashboardQueries>();
+        services.AddScoped<ICommunityRepository, CommunityRepository>();
+        services.AddScoped<IAdminQueries, AdminQueries>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IQrCodeGenerator, QrCodeGenerator>();

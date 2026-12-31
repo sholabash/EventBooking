@@ -1,6 +1,7 @@
 using EventBooking.Application.Abstractions;
 using EventBooking.Domain.Events;
 using EventBooking.Domain.Orders;
+using EventBooking.Domain.Tickets;
 
 namespace EventBooking.Application.Services;
 
@@ -16,6 +17,7 @@ public sealed class InventoryReleaser(
     IEventRepository events,
     IOrderRepository orders,
     IWaitlistRepository waitlist,
+    ITicketRepository tickets,
     IUnitOfWork unitOfWork,
     BookingSettings settings,
     TimeProvider time)
@@ -27,6 +29,19 @@ public sealed class InventoryReleaser(
     public async Task ReleaseAsync(Order order, Event ev, bool wasSold, bool offerToWaitlist, CancellationToken ct)
     {
         var now = time.GetUtcNow().UtcDateTime;
+
+        // A resale purchase used no stock: the fan's listing simply opens up again
+        // (and goes to the next person on the waitlist, if there is one).
+        if (order.IsResale)
+        {
+            var listing = await tickets.GetTrackedAsync(order.ResaleTicketId!.Value, ct);
+            if (listing is null) return;
+            listing.ReleaseResaleReservation(order.Id);
+            await unitOfWork.CommitAsync(ct);
+            if (offerToWaitlist)
+                await OfferListingToWaitlistAsync(listing, ev, order.Lines[0].UnitPrice, ct);
+            return;
+        }
 
         foreach (var tierLines in order.Lines.GroupBy(l => l.TierId))
         {
@@ -96,5 +111,31 @@ public sealed class InventoryReleaser(
                 if (seatIds.Count > 0) await inventory.ReleaseSeatsAsync(seatIds, order.Id, ct);
             }
         }
+    }
+
+    /// <summary>
+    /// Fair resale: offers ONE listed ticket, at face value, to the next person waiting for its tier
+    /// (someone who asked for a single ticket). Returns false if nobody suitable is waiting.
+    /// Must run inside IUnitOfWork.InTransactionAsync.
+    /// </summary>
+    public async Task<bool> OfferListingToWaitlistAsync(Ticket listing, Event ev, decimal faceValue, CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        if (!listing.IsAvailableForResale || !ev.IsOnSale(now))
+            return false;
+
+        var entry = await waitlist.GetNextWaitingAsync(listing.TierId, 1, ct);
+        if (entry is null || entry.UserId == listing.HolderUserId)
+            return false;
+
+        var expires = now + settings.WaitlistOffer;
+        var offer = Order.ForResale(ev, entry.UserId, listing, faceValue, $"waitlist-{entry.Id:N}", expires, now);
+        offer.LinkToWaitlist(entry.Id);
+        listing.ReserveForResale(offer.Id);
+        orders.Add(offer);
+        entry.Offer(offer.Id, expires, now);
+
+        await unitOfWork.CommitAsync(ct);
+        return true;
     }
 }

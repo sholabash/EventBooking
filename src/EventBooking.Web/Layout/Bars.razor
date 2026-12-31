@@ -1,0 +1,16 @@
+@* A tiny bar chart: one bar per day. *@
+<div class="bars">
+    @foreach (var d in Days)
+    {
+        <div class="bar-col" title="@($"{d.DayUtc.ToLocalTime():ddd d MMM}: {d.Count}")">
+            <div class="bar" style="height:@(Max == 0 ? 0 : Math.Max(4, d.Count * 100 / Max))%"></div>
+            <span class="bar-label">@d.DayUtc.ToLocalTime().ToString("dd")</span>
+        </div>
+    }
+</div>
+<p class="muted small">Total: @Days.Sum(d => d.Count)</p>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<DailyCount> Days { get; set; } = [];
+    private int Max => Days.Count == 0 ? 0 : Days.Max(d => d.Count);
+}

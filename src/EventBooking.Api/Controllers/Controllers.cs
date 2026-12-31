@@ -22,8 +22,28 @@ public sealed class HealthController : ControllerBase
 [ApiController]
 [Route("api/auth")]
 [EnableRateLimiting(RateLimitPolicies.Auth)] // slows down password guessing
-public sealed class AuthController(AuthService auth) : ControllerBase
+public sealed class AuthController(AuthService auth, IConfiguration configuration) : ControllerBase
 {
+    /// <summary>For the login page: is "Sign in with Google" available, and with which client ID.</summary>
+    [HttpGet("config")]
+    [DisableRateLimiting]
+    public AuthConfigResponse Config() => auth.GetConfig();
+
+    [HttpPost("google")]
+    public Task<AuthResponse> Google(GoogleLoginRequest request, CancellationToken ct) => auth.GoogleAsync(request.IdToken, ct);
+
+    /// <summary>Always 200 with the same message, whether or not the account exists.</summary>
+    [HttpPost("forgot-password")]
+    public Task<MessageResponse> ForgotPassword(ForgotPasswordRequest request, CancellationToken ct)
+    {
+        var web = (configuration["WebApp:BaseUrl"] ?? "https://bash-event.netlify.app/").TrimEnd('/');
+        return auth.ForgotPasswordAsync(request.Email, $"{web}/reset-password", ct);
+    }
+
+    [HttpPost("reset-password")]
+    public Task<AuthResponse> ResetPassword(ResetPasswordRequest request, CancellationToken ct) =>
+        auth.ResetPasswordAsync(request.Token, request.Password, ct);
+
     [HttpPost("register")]
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request, CancellationToken ct) =>
         StatusCode(StatusCodes.Status201Created, await auth.RegisterAsync(request, ct));
@@ -38,12 +58,13 @@ public sealed class AuthController(AuthService auth) : ControllerBase
 [AllowAnonymous]
 public sealed class EventsController(CatalogService catalog) : ControllerBase
 {
-    /// <summary>Upcoming published events. ?search=afrobeats&amp;city=Lagos&amp;page=1</summary>
+    /// <summary>Upcoming published events. ?search=afrobeats&amp;city=Lagos&amp;category=Music&amp;when=week&amp;page=1</summary>
     [HttpGet]
     public Task<PagedResult<EventSummaryResponse>> Search(CancellationToken ct,
         [FromQuery] string? search = null, [FromQuery] string? city = null,
+        [FromQuery] string? category = null, [FromQuery] string? when = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 12) =>
-        catalog.SearchAsync(search, city, page, pageSize, ct);
+        catalog.SearchAsync(search, city, page, pageSize, ct, category, when);
 
     [HttpGet("{id:guid}")]
     public Task<EventResponse> Get(Guid id, CancellationToken ct) => catalog.GetAsync(id, ct);
@@ -108,7 +129,7 @@ public sealed class OrganizerController(OrganizerService organizer) : Controller
 [ApiController]
 [Route("api/orders")]
 [Authorize]
-public sealed class OrdersController(OrderService orders) : ControllerBase
+public sealed class OrdersController(OrderService orders, SquadService squads) : ControllerBase
 {
     /// <summary>Holds the tickets for 10 minutes. Send an Idempotency-Key so a double-click holds once.</summary>
     [HttpPost]
@@ -138,6 +159,44 @@ public sealed class OrdersController(OrderService orders) : ControllerBase
 
     [HttpPost("{id:guid}/refund")]
     public Task<OrderResponse> Refund(Guid id, CancellationToken ct) => orders.RefundAsync(id, ct);
+
+    /// <summary>Squad tickets: share this checkout so each friend pays their own ticket.</summary>
+    [HttpPost("{id:guid}/squad")]
+    public Task<OrderResponse> StartSquad(Guid id, CancellationToken ct) => squads.StartAsync(id, ct);
+}
+
+/// <summary>"Go together, pay separately": the squad link friends open.</summary>
+[ApiController]
+[Route("api/squads")]
+[Authorize]
+public sealed class SquadsController(SquadService squads) : ControllerBase
+{
+    /// <summary>Who's in and how many shares are open. Anyone with the link can look (first names only).</summary>
+    [HttpGet("{code}")]
+    [AllowAnonymous]
+    public Task<SquadResponse> Get([StringLength(20)] string code, CancellationToken ct) => squads.GetAsync(code, ct);
+
+    /// <summary>Claims one share: a Pending order for one ticket, in my name, held until the squad's deadline.</summary>
+    [HttpPost("{code}/join")]
+    public Task<OrderResponse> Join([StringLength(20)] string code, CancellationToken ct) => squads.JoinAsync(code, ct);
+}
+
+/// <summary>Fair resale: face value only, waitlist first.</summary>
+[ApiController]
+[Authorize]
+public sealed class ResaleController(ResaleService resale) : ControllerBase
+{
+    [HttpPost("api/tickets/{id:guid}/resale")]
+    public Task<ResaleActionResponse> List(Guid id, CancellationToken ct) => resale.ListAsync(id, ct);
+
+    [HttpDelete("api/tickets/{id:guid}/resale")]
+    public Task<ResaleActionResponse> Unlist(Guid id, CancellationToken ct) => resale.UnlistAsync(id, ct);
+
+    /// <summary>Holds the oldest listing in this tier for 10 minutes. Send an Idempotency-Key.</summary>
+    [HttpPost("api/events/{eventId:guid}/resale/{tierId:guid}")]
+    public async Task<ActionResult<OrderResponse>> Buy(Guid eventId, Guid tierId,
+        [FromHeader(Name = "Idempotency-Key"), Required, StringLength(100)] string idempotencyKey, CancellationToken ct) =>
+        StatusCode(StatusCodes.Status201Created, await resale.BuyAsync(eventId, tierId, idempotencyKey, ct));
 }
 
 [ApiController]
@@ -169,6 +228,216 @@ public sealed class WaitlistController(WaitlistService waitlist) : ControllerBas
     public async Task<IActionResult> Leave(Guid id, CancellationToken ct)
     {
         await waitlist.LeaveAsync(id, ct);
+        return NoContent();
+    }
+}
+
+/// <summary>Event communities: follow (no ticket needed) and chat. Shared by every edition of the event.</summary>
+[ApiController]
+[Route("api/events/{eventId:guid}/community")]
+[Authorize]
+public sealed class CommunityController(CommunityService community) : ControllerBase
+{
+    /// <summary>Followers, members and - for members - the latest messages. ?after=2026-12-31T10:00:00Z for new ones only.</summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public Task<CommunityResponse> Get(Guid eventId, CancellationToken ct, [FromQuery] DateTime? after = null) =>
+        community.GetAsync(eventId, after is { } a ? DateTime.SpecifyKind(a.ToUniversalTime(), DateTimeKind.Utc) : null, ct);
+
+    [HttpPost("follow")]
+    public Task<CommunityResponse> Follow(Guid eventId, CancellationToken ct) => community.FollowAsync(eventId, ct);
+
+    [HttpDelete("follow")]
+    public Task<CommunityResponse> Unfollow(Guid eventId, CancellationToken ct) => community.UnfollowAsync(eventId, ct);
+
+    [HttpPost("messages")]
+    public Task<ChatMessageResponse> Post(Guid eventId, PostMessageRequest request, CancellationToken ct) =>
+        community.PostAsync(eventId, request.Body, ct);
+
+    [HttpDelete("messages/{messageId:guid}")]
+    public async Task<IActionResult> Delete(Guid eventId, Guid messageId, CancellationToken ct)
+    {
+        await community.DeleteMessageAsync(eventId, messageId, ct);
+        return NoContent();
+    }
+}
+
+/// <summary>Public extras for an event page: photos and "add to calendar".</summary>
+[ApiController]
+[Route("api/events/{eventId:guid}")]
+[AllowAnonymous]
+public sealed class EventExtrasController(HostToolsService host, CatalogService catalog, IConfiguration configuration) : ControllerBase
+{
+    [HttpGet("photos/{photoId:guid}")]
+    public async Task<IActionResult> Photo(Guid eventId, Guid photoId, CancellationToken ct)
+    {
+        var photo = await host.GetPhotoAsync(eventId, photoId, ct);
+        Response.Headers.CacheControl = "public, max-age=86400"; // a photo never changes (a new upload gets a new ID)
+        return File(photo.Data, photo.ContentType);
+    }
+
+    [HttpGet("calendar.ics")]
+    public async Task<IActionResult> Calendar(Guid eventId, CancellationToken ct)
+    {
+        var web = (configuration["WebApp:BaseUrl"] ?? "https://bash-event.netlify.app/").TrimEnd('/');
+        var ics = await catalog.GetCalendarFileAsync(eventId, $"{web}/events/{eventId}", ct);
+        return File(System.Text.Encoding.UTF8.GetBytes(ics), "text/calendar", $"event-{eventId:N}.ics");
+    }
+}
+
+/// <summary>Organizer extras: photos, next edition, complimentary tickets, referrals, Partner API keys.</summary>
+[ApiController]
+[Route("api/organizer")]
+[Authorize(Policy = AuthPolicies.Organizer)]
+public sealed class HostToolsController(HostToolsService host) : ControllerBase
+{
+    /// <summary>multipart/form-data with one "file" (JPEG, PNG or WebP, max 2 MB). Returns the photo IDs in order.</summary>
+    [HttpPost("events/{id:guid}/photos")]
+    [RequestSizeLimit(3 * 1024 * 1024)]
+    public async Task<IReadOnlyList<Guid>> AddPhoto(Guid id, IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            throw new Domain.Common.DomainException("Choose a photo to upload.");
+        if (file.Length > Domain.Community.EventPhoto.MaxBytes)
+            throw new Domain.Common.DomainException("Photos can be at most 2 MB. Try a smaller or compressed image.");
+
+        using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, ct);
+        return await host.AddPhotoAsync(id, buffer.ToArray(), ct);
+    }
+
+    [HttpDelete("events/{id:guid}/photos/{photoId:guid}")]
+    public Task<IReadOnlyList<Guid>> RemovePhoto(Guid id, Guid photoId, CancellationToken ct) =>
+        host.RemovePhotoAsync(id, photoId, ct);
+
+    /// <summary>Runs the event again: a new draft in the same series (followers and chat carry over).</summary>
+    [HttpPost("events/{id:guid}/next-edition")]
+    public async Task<ActionResult<EventResponse>> NextEdition(Guid id, NextEditionRequest request, CancellationToken ct) =>
+        StatusCode(StatusCodes.Status201Created, await host.CreateNextEditionAsync(id, request, ct));
+
+    /// <summary>Free tickets for a creator, journalist or partner (they need a Bash Event account).</summary>
+    [HttpPost("events/{id:guid}/complimentary")]
+    public Task<ComplimentaryResponse> Complimentary(Guid id, ComplimentaryRequest request, CancellationToken ct) =>
+        host.GiveComplimentaryAsync(id, request, ct);
+
+    [HttpGet("referrals")]
+    public Task<ReferralSummaryResponse> Referrals(CancellationToken ct) => host.GetReferralsAsync(ct);
+
+    [HttpGet("api-keys")]
+    public Task<IReadOnlyList<ApiKeyResponse>> ApiKeys(CancellationToken ct) => host.ListApiKeysAsync(ct);
+
+    /// <summary>The secret is in the response ONCE.</summary>
+    [HttpPost("api-keys")]
+    public async Task<ActionResult<CreatedApiKeyResponse>> CreateApiKey(CreateApiKeyRequest request, CancellationToken ct) =>
+        StatusCode(StatusCodes.Status201Created, await host.CreateApiKeyAsync(request.Name, ct));
+
+    [HttpDelete("api-keys/{keyId:guid}")]
+    public async Task<IActionResult> RevokeApiKey(Guid keyId, CancellationToken ct)
+    {
+        await host.RevokeApiKeyAsync(keyId, ct);
+        return NoContent();
+    }
+}
+
+/// <summary>
+/// Partner API v1 - read-only, for websites that list an organizer's events.
+/// Send the key as "X-Api-Key: be_..." (or "Authorization: Bearer be_...").
+/// </summary>
+[ApiController]
+[Route("api/partner/v1")]
+[AllowAnonymous] // authenticated by API key below, not by a user token
+[EnableRateLimiting(RateLimitPolicies.Partner)]
+public sealed class PartnerController(PartnerService partner) : ControllerBase
+{
+    [HttpGet("events")]
+    public async Task<IReadOnlyList<EventSummaryResponse>> Events(CancellationToken ct) =>
+        await partner.ListEventsAsync(await OrganizerAsync(ct), ct);
+
+    [HttpGet("events/{id:guid}")]
+    public async Task<PartnerEventResponse> Event(Guid id, CancellationToken ct) =>
+        await partner.GetEventAsync(await OrganizerAsync(ct), id, ct);
+
+    [HttpGet("events/{id:guid}/sales")]
+    public async Task<EventDashboardResponse> Sales(Guid id, CancellationToken ct) =>
+        await partner.GetSalesAsync(await OrganizerAsync(ct), id, ct);
+
+    private Task<Guid> OrganizerAsync(CancellationToken ct)
+    {
+        string? key = Request.Headers["X-Api-Key"];
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            var auth = Request.Headers.Authorization.ToString();
+            if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                key = auth["Bearer ".Length..].Trim();
+        }
+        return partner.AuthenticateAsync(key, ct);
+    }
+}
+
+/// <summary>The admin backend. Only tokens with role "Admin" get in (and AdminService checks again).</summary>
+[ApiController]
+[Route("api/admin")]
+[Authorize(Policy = AuthPolicies.Admin)]
+public sealed class AdminController(AdminService admin) : ControllerBase
+{
+    [HttpGet("overview")]
+    public Task<AdminOverviewResponse> Overview(CancellationToken ct) => admin.GetOverviewAsync(ct);
+
+    /// <summary>?search=ada&amp;filter=admins|suspended|google&amp;page=1</summary>
+    [HttpGet("users")]
+    public Task<PagedResult<AdminUserResponse>> Users(CancellationToken ct,
+        [FromQuery] string? search = null, [FromQuery] string? filter = null, [FromQuery] int page = 1) =>
+        admin.SearchUsersAsync(search, filter, page, ct);
+
+    [HttpGet("users/{id:guid}")]
+    public Task<AdminUserDetailResponse> GetUser(Guid id, CancellationToken ct) => admin.GetUserAsync(id, ct);
+
+    /// <summary>{ "value": true } gives admin access, false takes it away. They must log in again.</summary>
+    [HttpPut("users/{id:guid}/admin")]
+    public Task<AdminUserResponse> SetAdmin(Guid id, SetFlagRequest request, CancellationToken ct) =>
+        admin.SetAdminAsync(id, request.Value, ct);
+
+    [HttpPut("users/{id:guid}/suspended")]
+    public Task<AdminUserResponse> SetSuspended(Guid id, SetFlagRequest request, CancellationToken ct) =>
+        admin.SetSuspendedAsync(id, request.Value, ct);
+
+    /// <summary>?search=&amp;status=Draft|Published|Cancelled|Featured&amp;page=1</summary>
+    [HttpGet("events")]
+    public Task<PagedResult<AdminEventResponse>> Events(CancellationToken ct,
+        [FromQuery] string? search = null, [FromQuery] string? status = null, [FromQuery] int page = 1) =>
+        admin.SearchEventsAsync(search, status, page, ct);
+
+    [HttpPut("events/{id:guid}/featured")]
+    public async Task<IActionResult> SetFeatured(Guid id, SetFlagRequest request, CancellationToken ct)
+    {
+        await admin.SetFeaturedAsync(id, request.Value, ct);
+        return NoContent();
+    }
+
+    /// <summary>?search=email, event or reference&amp;status=Pending|Paid|Expired|Cancelled|Refunded&amp;page=1</summary>
+    [HttpGet("orders")]
+    public Task<PagedResult<AdminOrderResponse>> Orders(CancellationToken ct,
+        [FromQuery] string? search = null, [FromQuery] string? status = null, [FromQuery] int page = 1) =>
+        admin.SearchOrdersAsync(search, status, page, ct);
+
+    [HttpGet("payouts")]
+    public Task<IReadOnlyList<AdminPayoutResponse>> Payouts(CancellationToken ct) => admin.GetPayoutsAsync(ct);
+
+    [HttpPost("payouts/{ticketId:guid}/retry")]
+    public async Task<IActionResult> RetryPayout(Guid ticketId, CancellationToken ct) =>
+        Ok(new MessageResponse(await admin.RetryPayoutAsync(ticketId, ct)
+            ? "Payout sent."
+            : "Not sent - it may already be paid, in progress, or the payment provider refused. It will be retried automatically."));
+
+    [HttpGet("messages")]
+    public Task<PagedResult<AdminMessageResponse>> Messages(CancellationToken ct,
+        [FromQuery] string? search = null, [FromQuery] int page = 1) =>
+        admin.GetMessagesAsync(search, page, ct);
+
+    [HttpDelete("messages/{id:guid}")]
+    public async Task<IActionResult> DeleteMessage(Guid id, CancellationToken ct)
+    {
+        await admin.DeleteMessageAsync(id, ct);
         return NoContent();
     }
 }

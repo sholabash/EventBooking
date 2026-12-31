@@ -19,3 +19,19 @@ public enum SeatStatus
     Held = 2,   // in someone's checkout (or waitlist offer) - released if they don't pay in time
     Sold = 3
 }
+
+/// <summary>What kind of night it is - powers the category chips on the home page.</summary>
+public enum EventCategory
+{
+    Other = 0,
+    Music,
+    Party,
+    Tech,
+    Business,
+    Comedy,
+    Arts,
+    Sports,
+    FoodAndDrink,
+    Wellness,
+    Community
+}

@@ -47,3 +47,23 @@ public interface IUnitOfWork
     /// <summary>Forgets every loaded object (used before a retry).</summary>
     void Clear();
 }
+
+/// <summary>Sends email (password reset links). SMTP when configured; otherwise it only logs.</summary>
+public interface IEmailSender
+{
+    Task SendAsync(string to, string subject, string textBody, string htmlBody, CancellationToken ct);
+}
+
+/// <summary>A Google account, read from a VERIFIED Google ID token.</summary>
+public sealed record GoogleIdentity(string Subject, string Email, bool EmailVerified, string? Name);
+
+/// <summary>Checks a Google ID token's signature, issuer, audience (our client ID) and expiry.</summary>
+public interface IGoogleTokenValidator
+{
+    /// <summary>The client ID, or null when Google sign-in isn't configured.</summary>
+    string? ClientId { get; }
+
+    /// <returns>The identity, or null if the token isn't valid.</returns>
+    Task<GoogleIdentity?> ValidateAsync(string idToken, CancellationToken ct);
+}
+
